@@ -7,8 +7,7 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 ## How it works
 
 - **Set a time window** for today or tomorrow (for example 13:00–14:00). The app uses your location only to search nearby.
-- **Suggest someone:** the app suggests one person with the same time. The person who posted first picks the place; the other says yes or no.
-- **Plan it for me:** the app picks the person and the place. Both say yes or no.
+- **Get matched:** the app suggests one person nearby with the same time. You say whether you want to pick the place or "plan it for me". Exactly one person picks the place (if both want to, whoever posted first; if neither, the app). The picker says yes first, then the other gets the finished plan and says yes or no.
 - **Tables nearby:** see people near you with a free seat and tap Join. The first person to join gets the seat.
 - Once both say yes, you see the place and time and can send short ready-made messages ("I'm here", "Running 5 min late").
 
