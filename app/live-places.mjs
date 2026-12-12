@@ -23,7 +23,7 @@ export function query(tiles) {
   const ys=tiles.map(t=>Number(t.split(':')[0])), xs=tiles.map(t=>Number(t.split(':')[1]))
   const box=[Math.min(...ys)*size.lat,Math.min(...xs)*size.lon,(Math.max(...ys)+1)*size.lat,(Math.max(...xs)+1)*size.lon]
     .map(v=>v.toFixed(4)).join(',')
-  return `[out:json][timeout:25];nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|canteen)$"]["name"]["access"!~"^(private|no|customers)$"](${box});out center tags 3000;`
+  return `[out:json][timeout:25];nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|canteen)$"]["name"]["access"!~"^(private|no)$"](${box});out center tags 3000;`
 }
 export function parse(json) {
   return (json.elements||[]).filter(e=>(e.type==='node'||e.type==='way') && e.tags?.name).map(e=>({
@@ -41,7 +41,7 @@ export async function fetchArea(tiles,get=fetch) {
     try {
       const res=await get(url,{method:'POST',body:new URLSearchParams({data:query(tiles)}),
         headers:agent,signal:AbortSignal.timeout(10000)})
-      if(res.ok) return parse(await res.json())
+      if(res.ok){const data=await res.json();if(!data.remark && Array.isArray(data.elements))return parse(data)}
     } catch {}
   }
   return null
@@ -55,7 +55,7 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
   const box=[lon-.018,lat+.012,lon+.018,lat-.012].map(v=>v.toFixed(4)).join(',')
   const rows=[]
   for(const amenity of ['cafe','restaurant']) {
-    if(rows.length) await pause(1100)
+    if(amenity!=='cafe') await pause(1100)
     try {
       const res=await get(`${nominatim}?format=jsonv2&amenity=${amenity}&viewbox=${box}&bounded=1&limit=40&extratags=1`,
         {headers:agent,signal:AbortSignal.timeout(10000)})
@@ -78,7 +78,7 @@ export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause) {
   if(!loc) return []
   const tiles=missingTiles(s,loc,now)
   const area=tileOf(loc)
-  if(!tiles.length || now-(failed.get(area)||0)<120000) return []
+  if(!tiles.length || now-(failed.get(area)||0)<90000) return []
   const key=tiles.join()
   if(running.has(key)) return running.get(key)
   const job=queue.then(async()=>{
@@ -97,4 +97,9 @@ export function lookFor(s,id,body) {
   const loc=body.action==='settings' && body.loc
   if(loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lon)) return loc
   return s.users?.[id]?.loc || null
+}
+
+export function mapStatus(s,loc,now=Date.now()){
+ if(!loc || !missingTiles(s,loc,now).length)return 'ready'
+ return now-(failed.get(tileOf(loc))||0)<90000?'unavailable':'loading'
 }

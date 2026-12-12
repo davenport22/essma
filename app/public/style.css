@@ -205,3 +205,15 @@ a.button{display:inline-flex;align-items:center;justify-content:center;gap:4px;m
 footer a{color:inherit}
 .cafe{overflow-wrap:anywhere}
 .cafe small{flex:0 0 42%;line-height:1.35}
+
+.waitlist{display:flex;align-items:center;justify-content:center;gap:16px;width:min(94%,540px);margin:18px auto;padding:10px 18px;background:#e6efe7;color:#204e3d;border-radius:20px;text-decoration:none}
+.waitlist img{border-radius:8px;flex:none}
+.waitlist strong{font-size:1.15rem}
+.waitlist:hover strong{text-decoration:underline}
+.showcase{text-align:center;margin:32px auto 16px;padding:0 16px}
+.showcase h1{font-size:clamp(2rem,6vw,3.8rem);letter-spacing:-.04em;margin:0}
+.showcase p{margin:8px auto 20px}
+.showcase small{display:block;margin:8px}
+.try{display:inline-block;background:#204e3d;color:white;border-radius:32px;padding:14px 32px;text-decoration:none;font-weight:700}
+.try:hover{background:#356e58}
+@media(max-width:440px){.waitlist img{width:96px;height:96px}.waitlist{gap:10px;padding:10px}}

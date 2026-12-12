@@ -4,7 +4,8 @@
 // Accounts: username + password only. There is no email, so a forgotten password cannot be
 // reset: the person creates a new account. Passwords are stored as PBKDF2-SHA256 hashes.
 import {initial,update,learnPlaces,close} from './model.mjs'
-import {fetchMissing,lookFor} from './live-places.mjs'
+import {fetchMissing,mapStatus} from './live-places.mjs'
+
 
 const enc=new TextEncoder()
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')
@@ -147,13 +148,15 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     }
     if(!id) return q.action==='read' ? {status:200,body:{me:null,signedOut:true}} :
       {status:401,body:{error:'Please sign in.',signedOut:true}}
-    if(live) {
+    const body=await apply(st,state=>update(state,id,q,now))
+    if(live && body.me?.located && (!body.plan || body.plan.status==='waiting')) {
       const seen=await st.state(), s=seen?JSON.parse(seen.body):initial()
       // Live places around this person (R39), loaded in the background: the answer never waits.
-      background(fetchMissing(s,lookFor(s,id,q)).then(found=>
+      const origin=s.users[id]?.loc
+      body.mapStatus=mapStatus(s,origin,now)
+      background(fetchMissing(s,origin,fetch,now).then(found=>
         found.length && apply(st,state=>learnPlaces(state,found,now))).catch(()=>{}))
     }
-    const body=await apply(st,state=>update(state,id,q,now))
     return {status:200,body,session}
   } catch(error) {
     if(error instanceof Refused) return {status:error.status,body:{error:error.message}}

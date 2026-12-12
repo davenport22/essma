@@ -6,7 +6,7 @@ const clock=t=>new Date(t).toLocaleTimeString('en-GB',{timeZone,hour:'2-digit',m
 const startDefault=Math.ceil((Date.now()+1800000)/900000)*900000
 let start=startDefault,end=start+3600000
 if(date(start)!==date(end)){start+=43200000;end=start+3600000}
-let same=false
+
 const main=$('main')
 const label=globalThis.STATIC_SITE?'Vienna · Demo':globalThis.location?.hostname==='127.0.0.1'?'Vienna · Local pilot':'Vienna · Pilot'
 const store=typeof localStorage==='object'?localStorage:{getItem(){},setItem(){}}
@@ -27,6 +27,7 @@ async function allowNotes(){
  render()
 }
 function banner(){
+ if(globalThis.STATIC_SITE)return '<p class="notice">Demo · Sample profile and seats. <a href="/">Exit demo</a> · <a href="/waitlist">Join the waitlist →</a></p>'
  if(!installed)return `<p class="notice">Not on your home screen yet, so you’ll miss updates. <button class="link" onclick="installHelp()">How to install</button></p>`
  if(canNotify() && Notification.permission==='default')return `<p class="notice">Get a note when someone says yes, joins your table, and 15 minutes before you meet. <button class="link" onclick="allowNotes()">Turn on notifications</button></p>`
  return ''
@@ -54,20 +55,27 @@ async function call(body){
  if(!response.ok)throw Error(next.error)
  return next
 }
+let activeRequest
 async function request(action='read',data={},silent=false){
+ if(pending && silent)return
+ while(pending)await activeRequest
+ activeRequest=performRequest(action,data,silent)
+ return activeRequest
+}
+async function performRequest(action='read',data={},silent=false){
  if(pending)return
  pending=true
  try{
   const next=await call({...data,action,from:start,to:end})
   $('header small').textContent=label
   if(silent && JSON.stringify(next)===JSON.stringify(state))return true
-  if(!state.me && next.me)same=next.me.same
+
   // Jump to My table only when the plan starts or changes; a routine refresh never moves you.
   const before=state.plan?state.plan.id+state.plan.status:'',after=next.plan?next.plan.id+next.plan.status:''
   if(action!=='profile' && before!==after)page=next.plan?'plan':page==='plan'?'home':page
   notify(state,next)
   state=next
-  if(next.me)lastChange=Date.now()
+  if(next.me && action!=='read')lastChange=Date.now()
   if(!silent)dlg.close()
   render()
   return true
@@ -85,9 +93,9 @@ function saveAvatar(){
 // Username and password only. No email yet, so a forgotten password cannot be reset.
 let joining=true
 function signIn(){
- main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Meet one person for a meal in Vienna.</p></div>
+ main.innerHTML=`<div class="welcome"><h2>Join the Vienna pilot</h2><p>Create a Same Table account to meet real people.</p></div>
  <form class="stack panel narrow"><div class="split days"><button type="button" aria-pressed="${joining}" onclick="joining=true;render()">Create account</button><button type="button" aria-pressed="${!joining}" onclick="joining=false;render()">Sign in</button></div>
- <label>Username<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9._\-]+" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+ <label>Username<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9._\\-]+" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
  <label>Password<input name="password" type="password" required minlength="8" maxlength="200" autocomplete="${joining?'new-password':'current-password'}"></label>
  <small>${joining?'At least 8 characters. We can’t reset passwords yet: if you forget yours, create a new account. Your password manager can remember it.':'Forgot your password? We can’t reset it yet. Create a new account instead.'}</small>
  <button class="primary">${joining?'Create account →':'Sign in →'}</button></form>`
@@ -100,6 +108,7 @@ function profile(){page='profile';render()}
 function home(){page='home';render()}
 function myTable(){page='plan';render()}
 function render(){
+ $('#waitlist').hidden=!!state.me
  $('header small').textContent=label
  $('nav').hidden=!state.me
  if(state.signedOut)return signIn()
@@ -115,8 +124,8 @@ function render(){
   main.innerHTML=`<div class="welcome"><h1>${p.name?'Your profile':'Share a meal'}</h1><p>${p.name?'Help your guest recognise you.':'Meet one person for a meal in central Vienna.'}</p></div>
   <form class="stack panel narrow"><div class="person"><div id="avatar">${face(looks[3])}</div><button type="button" onclick="editFace()">Design your avatar</button></div>
   ${[['name','First name','Alex'],['job','What you do','Designer'],['topics','Conversation topics','Films, hiking, coffee']].map(([key,title,hint])=>`<label>${title}<input required maxlength="${key==='name'?24:80}" placeholder="${hint}" name="${key}" value="${escapeText(p[key]||'')}"></label>`).join('')}
-  <label>Gender for meal preferences<select name="gender" required><option value="">Choose one</option>${['Woman','Man','Nonbinary'].map(g=>`<option ${g===p.gender?'selected':''}>${g}</option>`).join('')}</select></label>
-  ${globalThis.STATIC_SITE?'<small>Demo: data stays in this browser. Open a second tab to be a second person.</small>':''}
+  <label>Your gender<select name="gender" required><option value="">Choose one</option>${['Woman','Man','Nonbinary'].map(g=>`<option ${g===p.gender?'selected':''}>${g}</option>`).join('')}</select></label>
+  ${globalThis.STATIC_SITE?'<small>Demo changes stay in this browser.</small>':''}
   <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" onclick="installHelp()">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" onclick="if(confirm(\'Sign out? You need your password to sign in again.\'))request(\'logout\')">Sign out</button>'}</form>`
   $('form').onsubmit=e=>{
    e.preventDefault()
@@ -133,7 +142,7 @@ function render(){
  }
  const today=date(Date.now()),tomorrow=date(Date.parse(today+'T12:00Z')+86400000)
  const reach=state.me.walk
- const seats=state.seats.filter(x=>!same||x.person.sameGender)
+ const seats=state.seats
  const plan=state.plan
  const left=plan?`<div class="panel stack"><h2>${icon('plans')} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" onclick="myTable()">Go to my table →</button></div>`:''
  main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}
@@ -142,43 +151,80 @@ function render(){
  <div class="split"><label>From<input type="time" value="${clock(start)}" onchange="setTime(this,0)"></label><label>Until<input type="time" value="${clock(end)}" onchange="setTime(this,1)"></label></div>
  <small>Vienna time · Allow at least 30 minutes.</small>
  <label>Walking distance<select onchange="settings({walk:Number(this.value)})">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
- <small>From where you are now. Nobody sees your location.</small>
- <label class="check"><input type="checkbox" ${same?'checked':''} onchange="same=this.checked;render()">Only people of my gender</label>
- <button class="choice primary" onclick="post(null,true)"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
- <button class="choice" onclick="post(null,false)"><b>Find someone · you pick the café →</b><small>We look for one person and choose the café for you both.</small></button>
- <small>Want a particular café right now? Open a seat there and someone nearby can join.</small></div>
+ <button onclick="locate()">${icon('pin')} Use my location</button>
+ <small role="status">${gpsMessage||'Walking times are estimates. Your location stays hidden from other diners.'}</small>
+ ${genderField('hostGender')}
+ ${plan?'':nearbyPanel()}
+ <button class="primary" onclick="openSeat()">Choose a place →</button>
+  <button class="choice" onclick="post(null,true)"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
+ <button class="choice" onclick="post(null,false)"><b>Choose for us →</b><small>We look for one person and choose the café for you both.</small></button>
+ <small>Choose a place to offer a seat there, or match first and decide together.</small></div>
  <div class="stack"><div class="row"><h2>Open seats</h2>${plan?'':'<button onclick="openSeat()">＋ Open a seat</button>'}</div>
- ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" onclick="act('join','${x.id}',{same})">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" onclick="openSeat()">Open a seat</button></article>`}</div></div>${feedback()}`
+ ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" onclick="act('join','${x.id}')">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" onclick="openSeat()">Open a seat</button></article>`}</div></div>${feedback()}`
+}
+function genderField(id){
+ return `<label>Your gender<select id="${id}" onchange="settings({gender:this.value})">${['Woman','Man','Nonbinary'].map(g=>`<option ${g===state.me.gender?'selected':''}>${g}</option>`).join('')}</select></label>`
 }
 function settings(change){
- request('settings',{walk:state.me.walk,...change})
+ return request('settings',{walk:state.me.walk,...change})
 }
-// GPS: asked once with a tap; after that the app refreshes the position each time it opens
-// (at most every 5 minutes) and only sends it on when it moved more than about 200 m.
-let lastFix=0
+let lastFix=0,gpsTicket=0,locating=false,gpsMessage=''
 function locate(silent=false){
- if(!globalThis.navigator?.geolocation)return silent||alert('This browser cannot share a location.')
- navigator.geolocation.getCurrentPosition(p=>{
-  store.setItem('gps','on')
-  lastFix=Date.now()
-  const loc={lat:Math.round(p.coords.latitude*1000)/1000,lon:Math.round(p.coords.longitude*1000)/1000}
-  const sent=JSON.parse(store.getItem('gps-sent')||'null')
-  if(silent && state.me?.located && sent && Math.abs(sent.lat-loc.lat)<.002 && Math.abs(sent.lon-loc.lon)<.003)return
-  store.setItem('gps-sent',JSON.stringify(loc))
-  settings({loc})
- },e=>{
+ if(locating || !state.me || state.plan)return
+ const ticket=++gpsTicket
+ locating=true
+ lastFix=Date.now()
+ gpsMessage='Finding your location…'
+ render()
+ function finish(message){
+  if(ticket!==gpsTicket)return
+  locating=false
+  gpsMessage=message
+  if(page==='home' && state.me)render()
+ }
+ function fail(e){
+  if(ticket!==gpsTicket)return
   if(e.code===1)store.setItem('gps','off')
-  if(!silent)alert(e.code===1?'Location is blocked. Allow it for this site in your phone’s settings to see places near you.':'Location unavailable right now. Please try again.')
- },{maximumAge:300000,timeout:15000,enableHighAccuracy:false})
+  finish(e.code===1?'Location blocked. Allow location in site settings and retry.':e.code===3?'GPS timed out. Try again outside or near a window.':'Location unavailable. Your starting point did not change.')
+ }
+ if(globalThis.isSecureContext===false || !globalThis.navigator?.geolocation)
+  return finish('Open this page over HTTPS in a browser with location access.')
+ try{
+  navigator.geolocation.getCurrentPosition(async p=>{
+   if(ticket!==gpsTicket)return
+   if(!state.me || state.plan || page!=='home')return finish('')
+   const {latitude,longitude,accuracy}=p.coords
+   if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||accuracy>500)
+    return finish('Location too imprecise. Enable precise location and retry.')
+   const loc={lat:Math.round(latitude*1000)/1000,lon:Math.round(longitude*1000)/1000}
+   const ok=await settings({loc})
+   if(ticket!==gpsTicket)return
+   if(!ok)return finish('Could not update your location. Please retry.')
+   if(globalThis.STATIC_SITE)globalThis.demoGPS=true;else store.setItem('gps','on')
+   finish(accuracy>150?'Location is approximate. Try a longer walk.':'')
+  },fail,{maximumAge:silent?60000:0,timeout:15000,enableHighAccuracy:true})
+ }catch{fail({})}
 }
 function autoLocate(){
- if(store.getItem('gps')==='on' && state.me && !state.plan && page==='home' && Date.now()-lastFix>300000)locate(true)
+ if(!globalThis.STATIC_SITE && store.getItem('gps')==='on' && state.me && !state.plan && page==='home' && Date.now()-lastFix>300000)locate(true)
+}
+function nearbyPanel(){
+ const current=state.window?.[0]===start && state.window?.[1]===end
+ const rows=current?state.nearby:[]
+ const message=locating?'Waiting for GPS…':!current?'Refresh to see places for this time.':state.mapStatus==='loading'?'Loading nearby places…':state.mapStatus==='unavailable'?'Map service unavailable. Showing saved places. Try again in 90 seconds.':rows.length?'':'No places found for this time. Try a longer walk or another time.'
+ return `<article class="stack"><h2>Nearby places</h2><small>Cafés & restaurants · OpenStreetMap</small>
+ <small>${globalThis.STATIC_SITE && !globalThis.demoGPS?'Sample · Stephansplatz':'My location'} · ${state.me.walk} min walk</small>
+ ${message?`<small role="status">${message}</small>`:''}
+ ${locating?'':rows.slice(0,3).map(v=>`<div class="row"><div><strong>${escapeText(v.name)}</strong><br><small>${details(v)}</small></div><button onclick="openSeat(${v.i})">Open here</button></div>`).join('')}
+ ${rows.length>3?'<button onclick="openSeat()">See all nearby places</button>':''}
+ ${!locating && message?'<button onclick="request()">Refresh places</button>':''}</article>`
 }
 // Without the real location the app cannot show anything nearby: one simple screen.
 function whereView(){
  const off=store.getItem('gps')==='off'
  main.innerHTML=`<div class="welcome"><h1>Where are you?</h1><p>We show people and places within walking distance of you.</p></div>
  <div class="panel narrow stack"><p>Your exact location is never shown to anyone.</p>
+ ${gpsMessage?'<p role="status">'+gpsMessage+'</p>':''}
  ${off?'<p class="notice">Location is blocked. Allow it for this site in your phone’s settings, then tap below.</p>':''}
  <button class="primary" onclick="locate()">${icon('pin')} Share my location</button></div>`
 }
@@ -190,13 +236,14 @@ function timestamp(d,t){
  return result
 }
 function setDay(d){
- start=timestamp(d,clock(start));end=timestamp(d,clock(end));render()
+ start=timestamp(d,clock(start));end=timestamp(d,clock(end));request()
 }
 function setTime(el,last){
  try{
   const value=timestamp(date(start),el.value)
   if(last)end=value
   else start=value
+  request()
  }catch{render();alert('Choose a valid time.')}
 }
 function person(p){
@@ -208,7 +255,7 @@ function when(x){
 function details(v){
  const walks=v.guestWalk ? 'You ~'+v.walk+' min · Guest ~'+v.guestWalk+' min' : '~'+v.walk+' min walk'
  const hours={open:'Scheduled open',closed:'Unavailable',unknown:'Check hours'}
- return walks+' · '+hours[v.hours]
+ return (v.osm && /^(node|way)\/\d+$/.test(v.osm)?'<a href="https://www.openstreetmap.org/'+v.osm+'" target="_blank" rel="noreferrer">Map ↗</a> · ':'')+walks+' · '+hours[v.hours]
 }
 function place(x){
  return `<div class="place"><strong>${icon('pin')}${x.place?escapeText(x.place.name):'Place to be chosen'}</strong><p>${x.place?details(x.place)+' · ':''}${when(x)}</p></div>`
@@ -217,15 +264,21 @@ function picker(list){
  return `<div class="stack" role="radiogroup" aria-label="Public place">${list.map((v,i)=>`<label class="cafe"><input type="radio" name="venue" value="${v.i}" ${i?'':'checked'}>${escapeText(v.name)}<small>${details(v)}</small></label>`).join('')}</div>`
 }
 const venue=()=>Number(document.querySelector('[name=venue]:checked')?.value)
-async function openSeat(){
- if(pending)return
+async function openSeat(preferred){
+ if(locating)return alert('Wait for your location to update.')
+ while(pending)await activeRequest
  if(start<=Date.now() || end-start<1800000)return alert('Choose a future window of at least 30 minutes.')
  if(!await request('read',{},true))return alert('Could not refresh cafés. Try again.')
  if(state.plan || state.window?.[0]!==start || state.window?.[1]!==end)return
- if(!state.nearby.length)return modal('No cafés available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
- modal('Open a seat',`<strong>${when({start,end})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>The first guest to join confirms the meal.</p><button class="primary" onclick="post(venue(),false,$('#late').checked)">Open a seat</button>`)
+ if(!state.nearby.length)return modal('Nearby places',nearbyPanel().replace('onclick="request()"','onclick="dlg.close();request()"'))
+ const options=state.nearby.slice()
+ if(preferred!==undefined){
+  if(!options.some(v=>v.i===preferred))return alert('This place is no longer available.')
+  options.sort((a,b)=>Number(b.i===preferred)-Number(a.i===preferred))
+ }
+ modal('Open a seat',`<strong>${when({start,end})}</strong><small>Your gender · ${state.me.gender} <button class="link" onclick="dlg.close();$('#hostGender').focus()">Change</button></small>${picker(options)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>The first guest to join confirms the meal.</p><button class="primary" onclick="post(venue(),false,$('#late').checked)">Open a seat</button>`)
 }
-const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
+ const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
 // Turn a search into an open seat at a café of your choice, same time.
 function pickNow(id,from,to){
  if(!state.nearby.length)return modal('No cafés available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
@@ -234,9 +287,9 @@ function pickNow(id,from,to){
 async function switchToSeat(id,from,to){
  const choice=venue(),late=$('#late').checked
  if(!Number.isInteger(choice))return alert('Choose a café.')
- if(await request('cancel',{id}))request('post',{start:from,end:to,place:choice,pick:false,late,same})
+ if(await request('cancel',{id}))request('post',{start:from,end:to,place:choice,pick:false,late})
 }
-function post(place,pick,late=false){request('post',{start,end,place,pick,late,same})}
+function post(place,pick,late=false){if(locating)return alert("Wait for GPS to finish.");request('post',{start,end,place,pick,late})}
 function act(action,id,extra={}){request(action,{id,...extra})}
 function block(x){
  return `<button class="link" onclick="if(confirm('Hide each other and cancel any shared plan?'))act('block','${x.id}')">Block</button>`
@@ -283,7 +336,7 @@ if(!globalThis.STATIC_SITE)request().then(()=>autoLocate())
 // never while the app is in the background, and at once when it comes back.
 function due(){
  const busy=state.plan && ['open','waiting','proposal','confirmed'].includes(state.plan.status)
- return Date.now()-lastPoll>=(busy||Date.now()-lastChange<60000?3000:15000)
+ return Date.now()-lastPoll>=(busy||state.mapStatus==='loading'||Date.now()-lastChange<60000?3000:15000)
 }
 function poll(force){
  if(dlg.open || page==='profile' || !state.me || document.hidden ||
@@ -293,5 +346,5 @@ function poll(force){
 }
 setInterval(poll,3000)
 globalThis.addEventListener?.('visibilitychange',()=>{if(!document.hidden){poll(true);autoLocate()}})
-if(globalThis.navigator?.serviceWorker && globalThis.location?.protocol!=='file:')
+if(!globalThis.STATIC_SITE && globalThis.navigator?.serviceWorker && globalThis.location?.protocol!=='file:')
  navigator.serviceWorker.register('sw.js').catch(()=>{})

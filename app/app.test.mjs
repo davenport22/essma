@@ -48,11 +48,11 @@ test('Expiry releases both people',()=>{
  run('B',post)
  assert.equal(run('B',undefined,post.start-900000).plan,null)
 })
-test('Gender filter, block in both directions and cancellation',()=>{
+test('Gender does not filter seats, block in both directions and cancellation',()=>{
  const run=setup()
  const {id}=run('A',{...post,same:true,place:0}).plan
- assert.equal(run('C').seats.length,0)
- assert.throws(()=>run('C',{action:'join',id}))
+ assert.equal(run('C').seats.length,1)
+ assert.equal(run('C').me.gender,'Man')
  run('B',{action:'block',id})
  assert.equal(run('B').seats.length,0)
  run('A',{action:'cancel',id})
@@ -116,6 +116,10 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  const {id}=run('A',{...post,place:5}).plan
  ctx.snapshot=run('B')
  runInNewContext('state=snapshot;render();editFace()',ctx)
+ assert.match(main.innerHTML,/Nearby places/)
+ assert.match(main.innerHTML,/Choose a place/)
+ assert.match(main.innerHTML,/hostGender/)
+ assert.doesNotMatch(main.innerHTML,/Only people of my gender/)
  assert.match(main.innerHTML,/Join →/)
  assert.match(querySelector('#preview').innerHTML,/<svg/)
  ctx.snapshot=run('B',{action:'join',id})
@@ -472,4 +476,47 @@ test('Without a real location nothing is near: no seats, no cafés, no posting',
  const after=run('N',{action:'settings',walk:10,loc:{lat:48.2084,lon:16.3730}})
  assert.equal(after.me.located,true)
  assert.equal(after.seats.length,1)
+})
+test('Host gender is editable before posting without restricting guests',()=>{
+ const run=setup()
+ assert.throws(()=>run('A',{action:'settings',walk:10,gender:'invalid'}))
+ run('A',{action:'settings',walk:10,gender:'Man'})
+ run('A',{...post,place:5,same:true})
+ assert.equal(run('C').seats.length,1)
+ assert.equal(run('B').seats.length,1)
+ assert.throws(()=>run('A',{action:'settings',walk:10,gender:'Woman'}))
+})
+test('Concurrent GPS and centre lookups both finish without a default location',async()=>{
+ const {fetchMissing,lookFor,mapStatus}=await import('./live-places.mjs')
+ const centre=profile.loc,loc={lat:48.15,lon:16.29},s=initial()
+ let calls=0
+ const get=async()=>{calls++;return {ok:true,json:async()=>({elements:[]})}}
+ const [a,b]=await Promise.all([centre,loc].map(p=>fetchMissing(s,p,get,now)))
+ assert.ok(a.length && b.length)
+ assert.equal(calls,2)
+ assert.equal(lookFor(initial(),'A',{action:'read'}),null)
+ const bad=async()=>({ok:true,json:async()=>({remark:'timeout',elements:[]})})
+ assert.deepEqual(await fetchMissing(s,loc,bad,now,async()=>{}),[])
+ assert.equal(mapStatus(s,loc,now),'unavailable')
+ assert.equal(mapStatus(s,centre,now),'loading')
+})
+test('Vienna waitlist accepts a signup once, rejects invalid addresses and returns a real storage status',async()=>{
+ const {onRequest}=await import('../functions/api/waitlist.js')
+ const {DatabaseSync}=await import('node:sqlite')
+ const db=new DatabaseSync(':memory:')
+ const env={WAITLIST:{prepare(sql){
+  const stmt=db.prepare(sql)
+  const bind=(...args)=>({run:()=>{stmt.run(...args);return {success:true}}})
+  return {...bind(),bind}
+ }}}
+ const submit=(email,bindings=env)=>{
+  const body=JSON.stringify({email})
+  return onRequest({request:new Request('https://example.org/api/waitlist',{method:'POST',
+   headers:{Origin:'https://example.org','Content-Type':'application/json','Content-Length':String(body.length)},body}),env:bindings})
+ }
+ assert.equal((await submit('broken')).status,400)
+ assert.equal((await submit('a@example.org',{})).status,503)
+ for(const email of ['A@example.org','a@example.org'])assert.equal((await submit(email)).status,200)
+ assert.equal(db.prepare('SELECT count(*) AS n FROM waitlist').get().n,1)
+ db.close()
 })

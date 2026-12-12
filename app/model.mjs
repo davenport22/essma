@@ -44,7 +44,6 @@ const pair=(a,b)=>[a,b].sort().join('/')
 const includes=(meal,id)=>meal.host===id || meal.guest===id
 const other=(m,id)=>m.host===id ? m.guest : m.host
 const active=m=>['open','waiting','proposal','confirmed'].includes(m.status)
-const allows=(a,b)=>!(a.same || b.same) || a.gender===b.gender
 // Only the person's real (shared) location counts; without it nothing is near.
 const here=u=>u.loc
 const located=(...who)=>who.every(u=>u?.loc)
@@ -104,7 +103,7 @@ function match(s,now) {
     const A=s.users[a.host]
     let options
     const b=s.meals.find(b=> b!==a && b.status==='waiting' &&
-      allows(A,s.users[b.host]) &&
+
       !s.blocks.includes(pair(a.host,b.host)) &&
       !s.passes.some(p=>p.day===day(now) && p.pair===pair(a.host,b.host)) &&
       Math.min(a.end,b.end)-Math.max(a.start,b.start)>=30*minute &&
@@ -139,14 +138,14 @@ export function update(s,id,q,now=Date.now()) {
   // Reads users[id] each time: a new profile must not see a stale empty one.
   const visible=x=>{
     const me=users[id], host=users[x.host]
-    return x.status==='open' && x.host!==id && !host.closed && allows(me,host) &&
+    return x.status==='open' && x.host!==id && !host.closed &&
       !s.blocks.includes(pair(id,x.host)) && !s.removed.some(r=>r.id===x.id && r.user===id) &&
       available(x.place,x.start,x.end,host,me)
   }
   if(q.action==='profile') {
     const data=profile(q), me=users[id]
     check(!current() || data.gender===me.gender,'Finish your plan before changing this.')
-    users[id]={...me,...data,same:me?.same??false}
+    users[id]={...me,...data}
     // The location can come with the profile (asked for when signing up).
     if(q.loc!==undefined && !current()) users[id].loc=position(q.loc)
   } else if(q.action!=='read') {
@@ -158,6 +157,10 @@ export function update(s,id,q,now=Date.now()) {
         check(walks.includes(q.walk))
         if(q.loc!==undefined) {
           me.loc=position(q.loc)
+        }
+        if(q.gender!==undefined){
+          check(['Woman','Man','Nonbinary'].includes(q.gender))
+          me.gender=q.gender
         }
         me.walk=q.walk
         break
@@ -172,13 +175,13 @@ export function update(s,id,q,now=Date.now()) {
           'Choose at least 30 minutes today or tomorrow.')
         check(place===null || available(place,start,end,me),'Choose a café within your walk and opening hours.')
         check(place!==null || start>now+15*minute,'Allow more than 15 minutes for replies.')
-        me.same=!!q.same
+
         meals.push({id:crypto.randomUUID(),host:id,start,end,place,pick:!!q.pick,
           late:!!q.late,status:place===null?'waiting':'open',messages:[]})
         break
       }
       case 'join':
-        check(!current() && m && visible(m) && (!q.same || me.gender===users[m.host].gender),
+        check(!current() && m && visible(m),
           'This seat is unavailable.')
         m.saved=catalogue.get(m.place)
         m.guest=id
@@ -257,8 +260,7 @@ export function update(s,id,q,now=Date.now()) {
     const person=users[other(x,id)]
     const {status,start,end}=x
     return {id:x.id,status,start,end,place:spot(x.place,start,end,person,x.saved),host:x.host===id,late:!!x.late,
-      person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look,
-        sameGender:person.gender===me.gender},
+      person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look},
       options:x.options?.filter(i=>available(i,start,end,me,person)).map(i=>spot(i,start,end,person)),removable:x.host===id && !x.sources && !!x.guest,
       pick:x.picker===id,wantsPick:!!x.pick,ready:!x.picker || x.picker===id || !!x.yes?.length,
       accepted:x.yes?.includes(id),messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}

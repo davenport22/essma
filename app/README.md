@@ -94,7 +94,7 @@ the local pilot state in meals.sqlite in the app directory. Set DB to a
 separate file or :memory: to change this. The whole state is one transactional
 record for small local trials. It has no automated retention or backup.
 
-Covered from `docs/requirements.md`: profile and avatar builder, same-gender option,
+Covered from `docs/requirements.md`: profile and avatar builder, editable host gender without guest filtering,
 today or tomorrow windows, walking distance 5–20 min from your location or the city
 centre (location rounded to about 100 m and never shown), 16 fallback Vienna cafés from
 OpenStreetMap with credit, three places near both people for the picker, auto mode
@@ -151,3 +151,10 @@ The Vienna-time parser handles 24/7, weekly day ranges, split and overnight
 intervals and days off. It rejects known closures during the meal. Missing
 hours and unsupported schedules (for example public holiday exceptions)
 are labelled **Check hours**. Never treat a schedule as a live opening guarantee.
+
+## Direct upload
+
+Run `sh app/package-pages.sh` with the installed esbuild on PATH. The zip contains a public
+sample at /demo/ with in-memory meals, the pilot at / and the QR destination at /waitlist.
+For this deployment WAITLIST is the D1 binding for signup emails. The pilot uses DB
+when configured, otherwise separate tables in WAITLIST. Demo state resets on reload.
