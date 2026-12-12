@@ -1,5 +1,5 @@
 import {windowHours} from './hours.mjs'
-import {catalogue,centre,walk} from './places.mjs'
+import {catalogue,centre,walk,venueId} from './places.mjs'
 
 export function initial() {
   return {users:{}, meals:[], blocks:[], feedback:[], passes:[], points:[], removed:[]}
@@ -18,6 +18,21 @@ function profile({name,job,topics,gender,look}) {
     [5,6,6,6].every((n,i)=>Number.isInteger(look[i]) && look[i]>=0 && look[i]<n) &&
     look.slice(4).every(x=>typeof x==='boolean'))
   return {name:name.trim(),job:job.trim(),topics:topics.trim(),gender,look}
+}
+
+// Live places fetched around people (live-places.mjs) are kept in the state, so every
+// person and every restart sees the same venues with the same IDs.
+export function learnPlaces(s,found,now=Date.now()) {
+  s.venues??={}; s.tiles??={}
+  for(const {tile,rows} of found) {
+    s.tiles[tile]=now
+    for(const p of rows) {
+      try { s.venues[venueId(p)]={name:p.name,lat:p.lat,lon:p.lon,osm:p.osm,...(p.hours?{hours:p.hours}:{})} } catch {}
+    }
+  }
+}
+function syncPlaces(s) {
+  for(const [id,p] of Object.entries(s.venues||{})) if(!catalogue.has(Number(id))) catalogue.set(Number(id),p)
 }
 
 export const messageCount=6
@@ -94,6 +109,7 @@ function match(s,now) {
 
 export function update(s,id,q,now=Date.now()) {
   s.points??=[]; s.removed??=[]
+  syncPlaces(s)
   const {users,meals}=s
   for(const m of meals.filter(active)) {
     if(m.status==='proposal' && now>=m.start-15*minute) {
