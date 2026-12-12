@@ -1,5 +1,5 @@
 
-let state={},page='home',pending=false
+let state={},lastPoll=0,lastChange=0,page='home',pending=false
 const timeZone='Europe/Vienna'
 const date=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone})
 const clock=t=>new Date(t).toLocaleTimeString('en-GB',{timeZone,hour:'2-digit',minute:'2-digit'})
@@ -65,10 +65,12 @@ async function request(action='read',data={},silent=false){
   if(action!=='profile' && (next.plan || state.plan))page=next.plan?'plan':'home'
   notify(state,next)
   state=next
+  if(next.me)lastChange=Date.now()
   if(!silent)dlg.close()
   render()
   return true
  }catch(e){
+  if(e instanceof TypeError){$('header small').textContent='Offline · Retrying';return}
   if(!silent)alert(e.message)
   else $('header small').textContent='Offline · Retrying'
  }finally{pending=false}
@@ -130,7 +132,7 @@ function render(){
  const today=date(Date.now()),tomorrow=date(Date.parse(today+'T12:00Z')+86400000)
  const reach=state.me.walk
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
- main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}
+ main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${gpsBanner()}${banner()}
  <div class="layout"><div class="panel stack"><h2>${icon('time')} Your time</h2>
  <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" onclick="setDay('${d}')">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
  <div class="split"><label>From<input type="time" value="${clock(start)}" onchange="setTime(this,0)"></label><label>Until<input type="time" value="${clock(end)}" onchange="setTime(this,1)"></label></div>
@@ -149,11 +151,30 @@ function render(){
 function settings(change){
  request('settings',{walk:state.me.walk,...change})
 }
-function locate(){
- if(!globalThis.navigator?.geolocation)return alert('This browser cannot share a location.')
- navigator.geolocation.getCurrentPosition(
-  p=>settings({loc:{lat:Math.round(p.coords.latitude*1000)/1000,lon:Math.round(p.coords.longitude*1000)/1000}}),
-  ()=>alert('Location unavailable. Your starting point has not changed.'),{maximumAge:600000,timeout:10000})
+// GPS: asked once with a tap; after that the app refreshes the position each time it opens
+// (at most every 5 minutes) and only sends it on when it moved more than about 200 m.
+let lastFix=0
+function locate(silent=false){
+ if(!globalThis.navigator?.geolocation)return silent||alert('This browser cannot share a location.')
+ navigator.geolocation.getCurrentPosition(p=>{
+  store.setItem('gps','on')
+  lastFix=Date.now()
+  const loc={lat:Math.round(p.coords.latitude*1000)/1000,lon:Math.round(p.coords.longitude*1000)/1000}
+  const sent=JSON.parse(store.getItem('gps-sent')||'null')
+  if(silent && state.me?.located && sent && Math.abs(sent.lat-loc.lat)<.002 && Math.abs(sent.lon-loc.lon)<.003)return
+  store.setItem('gps-sent',JSON.stringify(loc))
+  settings({loc})
+ },e=>{
+  if(e.code===1)store.setItem('gps','off')
+  if(!silent)alert(e.code===1?'Location is blocked. Allow it for this site in your phone’s settings to see places near you.':'Location unavailable. Your starting point has not changed.')
+ },{maximumAge:300000,timeout:15000,enableHighAccuracy:false})
+}
+function autoLocate(){
+ if(store.getItem('gps')==='on' && state.me && !state.plan && page==='home' && Date.now()-lastFix>300000)locate(true)
+}
+function gpsBanner(){
+ if(state.me.located)return ''
+ return `<p class="notice">${store.getItem('gps')==='off'?'Location is off, so we use Stephansplatz. Allow location for this site in your phone’s settings to see places near you.':'We use Stephansplatz until you share your location.'} <button class="link" onclick="locate()">Use my location</button></p>`
 }
 function timestamp(d,t){
  const utc=Date.parse(d+'T'+t+'Z')
@@ -239,8 +260,20 @@ function feedback(){
  if(!p)return ''
  return `<div class="panel narrow stack"><h2>How was your meal with ${escapeText(p.person.name)}?</h2><small>Private. ${escapeText(p.person.name)} never sees it. Our team reviews reports.</small><input id="note" maxlength="400" placeholder="Optional note">${['All good','Did not show up','Unwanted flirting','Something felt off'].map((t,i)=>`<button onclick="act('feedback','${p.id}',{code:${i},note:$('#note').value})">${t}</button>`).join('')}</div>`
 }
-if(!globalThis.STATIC_SITE)request()
-setInterval(()=>{
- if(!dlg.open && page!=='profile' && state.me && !document.hidden &&
-  !document.querySelector('input:focus,select:focus') && !$('#note')?.value)request('read',{},true)
-},3000)
+if(!globalThis.STATIC_SITE)request().then(()=>autoLocate())
+// Ask the server every 3 s while a plan is under way, every 15 s otherwise (free request limit),
+// never while the app is in the background, and at once when it comes back.
+function due(){
+ const busy=state.plan && ['open','waiting','proposal','confirmed'].includes(state.plan.status)
+ return Date.now()-lastPoll>=(busy||Date.now()-lastChange<60000?3000:15000)
+}
+function poll(force){
+ if(dlg.open || page==='profile' || !state.me || document.hidden ||
+  document.querySelector('input:focus,select:focus') || $('#note')?.value || !(force||due()))return
+ lastPoll=Date.now()
+ request('read',{},true).then(changed=>{if(changed)autoLocate()})
+}
+setInterval(poll,3000)
+globalThis.addEventListener?.('visibilitychange',()=>{if(!document.hidden){poll(true);autoLocate()}})
+if(globalThis.navigator?.serviceWorker && globalThis.location?.protocol!=='file:')
+ navigator.serviceWorker.register('sw.js').catch(()=>{})

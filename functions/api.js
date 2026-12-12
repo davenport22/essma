@@ -16,7 +16,7 @@ export async function onRequestPost({request,env,waitUntil}) {
   await ready
   const token=request.headers.get('Cookie')?.match(/(?:^|; *)session=([a-f0-9]{64})(?:;|$)/)?.[1]
   const out=await handleApi(st,text,token,{live:env.LIVE_PLACES!=='0',background:p=>waitUntil(p),
-    iterations:Number(env.PASSWORD_ITERATIONS)||100000})
+    iterations:Number(env.PASSWORD_ITERATIONS)||100000,reviewKey:env.REVIEW_KEY||''})
   if(out.session!==undefined) headers['Set-Cookie']='session='+out.session+
     '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+(out.session?sessionDays*86400:0)
   return new Response(JSON.stringify(out.body),{status:out.status,headers})

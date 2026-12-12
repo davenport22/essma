@@ -66,8 +66,22 @@ without network. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
 
 ## Operator review
 
-`node app/review.mjs` lists people with reports or hidden points.
-`node app/review.mjs close <id>` closes an account for good (R26, R29).
+Online and locally: open `/review.html` and enter the review key. It lists people with
+reports or hidden points from the last 30 days and can close an account for good (R26, R29).
+Set the key as `REVIEW_KEY` (at least 24 random characters): on Cloudflare under the Pages
+project → Settings → Variables and secrets (type Secret), locally as an environment variable.
+Without a key the review is switched off. `node app/review.mjs` does the same for the local database.
+
+## Location, offline and updates
+
+- **GPS:** until someone shares a location, the app uses Stephansplatz and says so. After one
+  tap on "Use my location", the app refreshes the position each time it opens (at most every
+  5 minutes) and only sends it when it moved more than about 200 m. Rounded to about 100 m.
+  Phones only allow location on https (Cloudflare) or on the local computer.
+- **Offline and install:** `sw.js` keeps a copy of the app, so it opens without network and
+  can be installed (PNG icons for Android, apple-touch-icon for iPhone). The API is never cached.
+- **Updates:** the app asks the server every 3 seconds while a plan is under way or right after
+  a change, otherwise every 15 seconds, never in the background, and at once when it comes back.
 
 ## Scope
 

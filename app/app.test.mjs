@@ -408,3 +408,27 @@ test('Live places: a failed Overpass request keeps the known places and waits',a
  assert.deepEqual(await fetchMissing(s,far,down,now+60000),[])
  assert.equal(calls,2)
 })
+test('Team review needs the key, lists reports and points, and closes an account',async()=>{
+ const {DatabaseSync}=await import('node:sqlite')
+ const {handleApi,store,sqliteDb}=await import('./api.mjs')
+ const st=store(sqliteDb(new DatabaseSync(':memory:')))
+ await st.init()
+ const reviewKey='k'.repeat(32)
+ const call=(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,live:false,iterations:1000,reviewKey})
+ const a=(await call({action:'register',username:'host',password:'long enough'})).session
+ const b=(await call({action:'register',username:'guest',password:'long enough'})).session
+ await call({...profile,name:'Host'},a); await call({...profile,name:'Guest'},b)
+ const {plan}=(await call({...post,place:5},a)).body
+ await call({action:'join',id:plan.id},b)
+ await call({action:'feedback',id:plan.id,code:1,note:'never came'},a,post.end)
+ assert.equal((await call({action:'review',key:'wrong'})).status,403)
+ assert.equal((await handleApi(st,JSON.stringify({action:'review',key:''}),undefined,{now,live:false})).status,403)
+ const {people}=(await call({action:'review',key:reviewKey},undefined,post.end)).body
+ assert.equal(people.length,1)
+ assert.equal(people[0].name,'Guest')
+ assert.equal(people[0].reports[0].note,'never came')
+ assert.equal(people[0].points.length,1)
+ const after=(await call({action:'review-close',key:reviewKey,id:people[0].id},undefined,post.end)).body
+ assert.equal(after.people[0].closed.why,'operator')
+ assert.equal((await call({action:'read'},b,post.end)).body.closed,true)
+})
