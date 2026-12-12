@@ -59,10 +59,11 @@ whose account was closed (R26) can sign up again under a new name.
 Cafés and restaurants around each person load live from OpenStreetMap through the public
 Overpass API (`live-places.mjs`): when someone opens the app or shares a location, the
 server (or, in the browser demo, the browser) asks for the 2 × 2 km map tiles around them
-in one request. Only the tile area is sent, never the exact location. If Overpass does not answer,
-OpenStreetMap's Nominatim search fills in cafés and restaurants in the 20-minute box around
-the person (searched again after a day). The first search for a new area can take up to
-about 20 seconds; the app shows the places on its next refresh. Tiles are kept in
+in one request. Only the tile area is sent, never the exact location. If Overpass has not
+answered after 2.5 seconds, OpenStreetMap's Nominatim search starts too and the first usable
+answer is shown (Nominatim results are searched again after a day; a later full Overpass
+answer is still saved). For a new area the server waits up to 9 seconds before answering,
+so the first screen already lists real places (about 5 seconds when Overpass is down). Tiles are kept in
 the state for 7 days and shared by everyone; if Overpass fails, the known places stay and
 the next try waits 10 minutes. The built-in cafés and an imported `vienna.json` still work
 without network. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
@@ -94,7 +95,7 @@ the local pilot state in meals.sqlite in the app directory. Set DB to a
 separate file or :memory: to change this. The whole state is one transactional
 record for small local trials. It has no automated retention or backup.
 
-Covered from `docs/requirements.md`: profile and avatar builder, editable host gender without guest filtering,
+Covered from `docs/requirements.md`: profile and avatar builder, editable gender and the "Only people of my gender" option (R4: filters seats, joins and matches),
 today or tomorrow windows, walking distance 5–20 min from your location or the city
 centre (location rounded to about 100 m and never shown), 16 fallback Vienna cafés from
 OpenStreetMap with credit, three places near both people for the picker, auto mode
@@ -155,6 +156,7 @@ are labelled **Check hours**. Never treat a schedule as a live opening guarantee
 ## Direct upload
 
 Run `sh app/package-pages.sh` with the installed esbuild on PATH. The zip contains a public
-sample at /demo/ with in-memory meals, the pilot at / and the QR destination at /waitlist.
+sample at /demo/ with in-memory meals, the app at / and the waitlist page at /waitlist.
+The QR code on the start page (`app-qr.svg`) opens the app at https://same-table-90w.pages.dev/.
 For this deployment WAITLIST is the D1 binding for signup emails. The pilot uses DB
 when configured, otherwise separate tables in WAITLIST. Demo state resets on reload.

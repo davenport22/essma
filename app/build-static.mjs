@@ -17,8 +17,8 @@ if(demo) {
   writeFileSync(out+'/static.js','STATIC_SITE=true\n')
   html=html.replace('<script src="ui.js">','<script src="static.js"></script>\n<script src="ui.js">')
     .replace('<script src="app.js"></script>','<script src="app.js"></script>\n<script type="module" src="local.js"></script>')
-    .replace('Vienna · Local pilot','Vienna · Demo')
-} else html=html.replace('Vienna · Local pilot','Vienna · Pilot')
+    .replace('Vienna · Local','Vienna · Demo')
+} else html=html.replace('Vienna · Local','Vienna')
 writeFileSync(out+'/index.html',html)
 // Cloudflare Pages reads _headers: same protections as the local server.
 writeFileSync(out+'/_headers',`/*

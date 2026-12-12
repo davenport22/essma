@@ -124,7 +124,7 @@ async function signIn(st,q,now) {
 
 // One API call. Returns {status, body, session}: session is a new token to set,
 // '' to clear the cookie, or undefined to leave it. background(promise) keeps work alive.
-export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey=''}={}) {
+export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',wait=9000}={}) {
   try {
     const q=JSON.parse(text)
     if(!q || typeof q!=='object' || typeof q.action!=='string') throw new Refused('Invalid request.')
@@ -151,11 +151,22 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     const body=await apply(st,state=>update(state,id,q,now))
     if(live && body.me?.located && (!body.plan || body.plan.status==='waiting')) {
       const seen=await st.state(), s=seen?JSON.parse(seen.body):initial()
-      // Live places around this person (R39), loaded in the background: the answer never waits.
+      // Live places around this person (R39). A new area is loaded before answering (up to
+      // `wait` ms), so the first screen already lists real places; slower searches finish later.
       const origin=s.users[id]?.loc
       body.mapStatus=mapStatus(s,origin,now)
-      background(fetchMissing(s,origin,fetch,now).then(found=>
-        found.length && apply(st,state=>learnPlaces(state,found,now))).catch(()=>{}))
+      if(body.mapStatus==='loading') {
+        const learn=found=>found.length && apply(st,state=>learnPlaces(state,found,now))
+        const job=fetchMissing(s,origin,fetch,now,undefined,learn)
+        const saved=job.then(learn).catch(()=>{})
+        background(job.then(found=>found.rest).catch(()=>{}))
+        const done=await Promise.race([saved.then(()=>true),new Promise(r=>setTimeout(r,wait,false))])
+        if(!done) background(saved)
+        else {
+          const fresh=await apply(st,state=>update(state,id,{action:'read',from:q.from,to:q.to},now))
+          return {status:200,body:{...fresh,mapStatus:mapStatus(JSON.parse((await st.state()).body),origin,now)},session}
+        }
+      }
     }
     return {status:200,body,session}
   } catch(error) {
