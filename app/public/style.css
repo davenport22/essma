@@ -210,10 +210,19 @@ footer a{color:inherit}
 .waitlist img{border-radius:8px;flex:none}
 .waitlist strong{font-size:1.15rem}
 .waitlist:hover strong{text-decoration:underline}
-.showcase{text-align:center;margin:32px auto 16px;padding:0 16px}
-.showcase h1{font-size:clamp(2rem,6vw,3.8rem);letter-spacing:-.04em;margin:0}
-.showcase p{margin:8px auto 20px}
-.showcase small{display:block;margin:8px}
-.try{display:inline-block;background:#204e3d;color:white;border-radius:32px;padding:14px 32px;text-decoration:none;font-weight:700}
+
+.entry{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,6vw,84px);align-items:start;padding:clamp(32px,6vw,76px) 0 28px}
+.discover{padding:10px 0;gap:20px}
+.discover h1{font-size:clamp(54px,7vw,88px);line-height:1;letter-spacing:-.055em}
+.discover>p{font-size:clamp(17px,2vw,21px);line-height:1.45;max-width:22em}
+.discover button.primary{display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px}
+.discover>small{margin-top:-10px}
+.entry form{padding:clamp(18px,3vw,34px)}
+.entry form>p{margin-top:-5px}
+.entry h2{font-size:34px}
+#guestPlaces:empty{display:none}
+.spot-row{display:grid;gap:3px;border-top:1px solid var(--line);padding-top:10px;overflow-wrap:anywhere}
+main a{color:var(--ink)}
+.try{display:block;text-align:center;background:var(--blue);color:white;border-radius:20px;padding:15px 32px;text-decoration:none;font-weight:700}
 .try:hover{background:#356e58}
-@media(max-width:440px){.waitlist img{width:96px;height:96px}.waitlist{gap:10px;padding:10px}}
+@media(max-width:760px){.entry{grid-template-columns:1fr;gap:24px;padding-top:16px}.discover{gap:16px}.entry h2{font-size:28px}.discover h1{font-size:clamp(45px,13vw,60px)}.waitlist img{width:88px;height:88px}.waitlist{gap:10px;padding:10px}}

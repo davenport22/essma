@@ -3,8 +3,9 @@
 //
 // Accounts: username + password only. There is no email, so a forgotten password cannot be
 // reset: the person creates a new account. Passwords are stored as PBKDF2-SHA256 hashes.
-import {initial,update,learnPlaces,close} from './model.mjs'
-import {fetchMissing,mapStatus} from './live-places.mjs'
+import {initial,update,position,nearbyVenues,walks,close} from './model.mjs'
+import {venueId} from './places.mjs'
+import {fetchMissing,mapStatus,tilesFor} from './live-places.mjs'
 
 
 const enc=new TextEncoder()
@@ -25,6 +26,7 @@ function same(a,b) {
 }
 
 export const schema=[
+  'CREATE TABLE IF NOT EXISTS osm_tiles (tile TEXT PRIMARY KEY, fetched INTEGER NOT NULL, data TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, body TEXT, version INTEGER NOT NULL DEFAULT 0)',
   `CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, salt TEXT NOT NULL,
     hash TEXT NOT NULL, iterations INTEGER NOT NULL, created INTEGER NOT NULL,
@@ -40,6 +42,10 @@ export function store(db) {
       // Older local databases have no version column yet.
       try { await db('ALTER TABLE state ADD COLUMN version INTEGER NOT NULL DEFAULT 0',[],'run') } catch {}
     },
+    tiles:keys=>db('SELECT tile,fetched,data FROM osm_tiles WHERE tile IN ('+keys.map(()=>'?').join(',')+')',keys,'all'),
+    saveTile:({tile,rows,partial},now)=>db(
+      'INSERT INTO osm_tiles(tile,fetched,data) VALUES(?,?,?) ON CONFLICT(tile) DO UPDATE SET fetched=excluded.fetched,data=excluded.data WHERE excluded.fetched>osm_tiles.fetched',
+      [tile,partial?now-6*day:now,JSON.stringify(rows)],'run'),
     state:()=>db('SELECT body, version FROM state WHERE id=1',[],'first'),
     // Optimistic write: only succeeds if nobody wrote since we read (one seat, one guest).
     async putState(body,version) {
@@ -57,10 +63,12 @@ export function store(db) {
 }
 export const sqliteDb=database=>async(sql,params,mode)=>{
   const statement=database.prepare(sql)
+  if(mode==='all')return statement.all(...params)
   return mode==='first' ? statement.get(...params)??null : Number(statement.run(...params).changes)
 }
 export const d1Db=d1=>async(sql,params,mode)=>{
   const statement=d1.prepare(sql).bind(...params)
+  if(mode==='all')return (await statement.all()).results
   return mode==='first' ? await statement.first() : (await statement.run()).meta.changes
 }
 
@@ -71,7 +79,7 @@ async function apply(st,change) {
   for(let tries=0;tries<8;tries++) {
     const row=await st.state()
     const state=row?JSON.parse(row.body):initial()
-    const result=change(state)
+    const result=await change(state)
     const next=JSON.stringify(state)
     if(next===row?.body || await st.putState(next,row?row.version:null)) return result
   }
@@ -122,9 +130,25 @@ async function signIn(st,q,now) {
   return a.id
 }
 
+// Public map rows stay separate from the shared meal record. Each request gets
+// a fresh, restricted view of the tiles intersecting this walk, never a global list.
+async function localMap(st,loc,now){
+  const area={loc,tiles:{},venues:new Map()}
+  if(!loc)return area
+  for(const {tile,fetched,data} of await st.tiles(tilesFor(loc))){
+    area.tiles[tile]=fetched
+    for(const p of JSON.parse(data))area.venues.set(venueId(p),p)
+  }
+  return area
+}
+async function refresh(st,area,now,get){
+  const found=await fetchMissing(area,area.loc,get,now)
+  await Promise.all(found.map(row=>st.saveTile(row,now)))
+}
+
 // One API call. Returns {status, body, session}: session is a new token to set,
 // '' to clear the cookie, or undefined to leave it. background(promise) keeps work alive.
-export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey=''}={}) {
+export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',get=fetch}={}) {
   try {
     const q=JSON.parse(text)
     if(!q || typeof q!=='object' || typeof q.action!=='string') throw new Refused('Invalid request.')
@@ -133,6 +157,16 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
       if(!reviewKey || reviewKey.length<24 || !same(String(q.key||''),reviewKey)) throw new Refused('Wrong review key.',403)
       if(q.action==='review-close') await closeAccount(st,String(q.id||''),now)
       return {status:200,body:{people:reviewList(await reviewState(st),now)}}
+    }
+    if(q.action==='nearby'){
+      const loc=position(q.loc)
+      const from=Number.isSafeInteger(q.from) && Math.abs(q.from-now)<49*3600000?q.from:now
+      const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=day?q.to:from+3600000
+      const minutes=walks.includes(q.walk)?q.walk:10
+      const area=await localMap(st,loc,now)
+      const status=live?mapStatus(area,loc,now):'unavailable'
+      if(status==='loading')background(refresh(st,area,now,get).catch(()=>{}))
+      return {status:200,body:{mapStatus:status,nearby:nearbyVenues(area.venues,loc,minutes,from,to)}}
     }
     let session
     let id=token && (await st.session(await sha(token)))
@@ -148,14 +182,17 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     }
     if(!id) return q.action==='read' ? {status:200,body:{me:null,signedOut:true}} :
       {status:401,body:{error:'Please sign in.',signedOut:true}}
-    const body=await apply(st,state=>update(state,id,q,now))
+    let area
+    const body=await apply(st,async state=>{
+      if(!live)return update(state,id,q,now)
+      const loc=(q.action==='settings' || q.action==='profile') && q.loc!==undefined
+        ?position(q.loc):state.users[id]?.loc
+      area=await localMap(st,loc,now)
+      return update(state,id,q,now,area.venues)
+    })
     if(live && body.me?.located && (!body.plan || body.plan.status==='waiting')) {
-      const seen=await st.state(), s=seen?JSON.parse(seen.body):initial()
-      // Live places around this person (R39), loaded in the background: the answer never waits.
-      const origin=s.users[id]?.loc
-      body.mapStatus=mapStatus(s,origin,now)
-      background(fetchMissing(s,origin,fetch,now).then(found=>
-        found.length && apply(st,state=>learnPlaces(state,found,now))).catch(()=>{}))
+      body.mapStatus=mapStatus(area,area.loc,now)
+      if(body.mapStatus==='loading')background(refresh(st,area,now,get).catch(()=>{}))
     }
     return {status:200,body,session}
   } catch(error) {

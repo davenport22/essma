@@ -15,13 +15,16 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 
 - One-on-one meals at public places only, any time of day.
 - Profiles: first name, a drawn avatar you design yourself (no photos), what you do, a few conversation topics. No age, no ratings, never your exact location.
-- Option to meet only people of your own gender (self-declared).
-- Sign in with Google or an email link (Apple later). Block (works both ways) and report. No-shows and late cancellations give hidden points; 5 points in 30 days removes the account for good.
+- Gender is self-declared on your own profile. It does not filter other diners.
+- Sign in with a username and password. Block (works both ways) and report. No-shows and late cancellations give hidden points; 5 points in 30 days removes the account for good.
 - After each meal, private feedback if someone was weird. No public ratings.
 
 ## Try it
 
-The pilot app is in [app/](app/README.md): `node app/server.mjs` with Node 22 or newer, then open http://127.0.0.1:4173. Cafés and restaurants around you load live from OpenStreetMap. A browser-only demo is published with Cloudflare Pages from main.
+[Open Same Table](https://same-table-90w.pages.dev/). Share your location to browse nearby
+OpenStreetMap venues before signing up. Use a Same Table account to join or offer a seat.
+The live app has no preloaded places, sample diners or city-centre starting point.
+Cloudflare Pages is deployed manually. See [the deployment guide](app/README.md).
 
 ## First test
 

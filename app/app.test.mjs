@@ -4,6 +4,30 @@ import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
 import {initial,update} from './model.mjs'
 
+import {catalogue,replaceCatalogue,centre} from './places.mjs'
+// Public cafés and restaurants in Vienna, taken from OpenStreetMap (© OpenStreetMap contributors, ODbL).
+// Looked up with Nominatim on 2026-12-12. The real app imports places from OSM into its own database (R39).
+const places=[
+  ['Café Central',48.2103671,16.3653873,'node/319734659'],
+  ['Café Museum',48.2014374,16.3676655,'node/13671865604'],
+  ['Café Landtmann',48.2115624,16.3614497,'node/339910920'],
+  ['Café Prückel',48.2076076,16.3804174,'node/1952352277'],
+  ['Café Sperl',48.1998385,16.3611697,'node/317815743'],
+  ['Café Hawelka',48.2079556,16.3698053,'node/319735103'],
+  ['Café Diglas Wollzeile',48.2086459,16.3752673,'node/839473189'],
+  ['Café Schwarzenberg',48.2018516,16.3739176,'node/526684626'],
+  ['Café Eiles',48.2093012,16.3548608,'node/244522889'],
+  ['Café Ritter',48.1980313,16.3505703,'node/442579134'],
+  ['Café Frauenhuber',48.2057270,16.3722936,'node/478887930'],
+  ['Figlmüller Wollzeile',48.2094207,16.3748431,'node/1426806930'],
+  ['Café Jelinek',48.1951835,16.3493987,'node/1570780361'],
+  ['Café Weidinger',48.2043224,16.3365093,'node/1570195661'],
+  ['Café Westend',48.1962072,16.3400519,'node/325140051'],
+  ['Café Goldegg',48.1896950,16.3761259,'node/1711057804']
+].map(([name,lat,lon,osm])=>({name,lat,lon,osm}))
+
+replaceCatalogue(places)
+
 const now=Date.parse('2026-12-12T10:00Z')
 const profile={action:'profile',name:'Alex',job:'Artist',topics:'Art, tea',
   gender:'Woman',look:[0,1,2,3,false,true],loc:{lat:48.2085,lon:16.3731}}
@@ -170,6 +194,7 @@ test('Five points in 30 days close an account for good',()=>{
  for(const name of ['A','B'])run(name,{...profile,name})
  for(let i=0;i<5;i++){
   const t=now+i*86400000, start=t+20*60000
+  for(const name of ['A','B'])run(name,{action:'settings',walk:10,loc:profile.loc},t)
   const {id}=run('A',{...post,start,end:start+3600000,place:5},t).plan
   run('B',{action:'join',id},t)
   run('A',{action:'cancel',id},t)
@@ -187,7 +212,7 @@ test('Reporting a no-show gives the other person a point',()=>{
 })
 
 import {windowHours} from './hours.mjs'
-import {catalogue,replaceCatalogue,places,centre} from './places.mjs'
+
 
 test('Vienna opening hours cover the entire meal, including overnight and split shifts',()=>{
  const hours=windowHours(post.start,post.end) // Saturday noon in Vienna
@@ -519,4 +544,94 @@ test('Vienna waitlist accepts a signup once, rejects invalid addresses and retur
  for(const email of ['A@example.org','a@example.org'])assert.equal((await submit(email)).status,200)
  assert.equal(db.prepare('SELECT count(*) AS n FROM waitlist').get().n,1)
  db.close()
+})
+
+test('Live API ignores fixtures, asks for coordinates, and shares only real venue seats across sessions',async()=>{
+ const {DatabaseSync}=await import('node:sqlite')
+ const {handleApi,store,sqliteDb}=await import('./api.mjs')
+ const {venueId}=await import('./places.mjs')
+ const db=new DatabaseSync(':memory:')
+ const st=store(sqliteDb(db))
+ await st.init()
+ const calls=[],jobs=[]
+ const get=async(url,options)=>{
+  calls.push(options.body.get('data'))
+  return {ok:true,json:async()=>({elements:[
+   {type:'node',id:729081,lat:48.2091,lon:16.3732,tags:{name:'Real response',amenity:'cafe'}},
+   {type:'node',id:729082,lat:48.2551,lon:16.4101,tags:{name:'Outside',amenity:'restaurant'}}
+  ]})}
+ }
+ const call=async(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,iterations:1000,live:true,get,background:p=>jobs.push(p)})
+ const q={action:'nearby',loc:profile.loc,walk:10,from:post.start,to:post.end}
+ assert.equal((await call({action:'nearby'})).status,400)
+ assert.equal(calls.length,0)
+ const first=(await call(q)).body
+ assert.deepEqual(first.nearby,[])
+ assert.equal(first.mapStatus,'loading')
+ await Promise.all(jobs)
+ assert.match(calls[0],/out body center/)
+ assert.doesNotMatch(calls[0],/48\.2085|16\.3731/)
+ const next=(await call(q)).body
+ assert.equal(next.mapStatus,'ready')
+ assert.deepEqual(next.nearby.map(p=>p.name),['Real response'])
+ assert.deepEqual(Object.keys(next).sort(),['mapStatus','nearby'])
+ assert.equal(await st.state(),null)
+ const id=venueId({name:'Real response',osm:'node/729081',...profile.loc})
+ const sessions=[]
+ for(const username of ['owner','guest']){
+  const {session}=await call({action:'register',username,password:'long enough'})
+  sessions.push(session)
+  assert.equal((await call(profile,session)).body.nearby[0].i,id)
+ }
+ const [a,b]=sessions
+ assert.equal((await call({...post,place:5},a)).status,400)
+ const seat=(await call({...post,place:id},a)).body.plan
+ assert.equal(seat.status,'open')
+ const available=(await call({action:'read'},b)).body.seats
+ assert.equal(available.length,1)
+ assert.equal(available[0].id,seat.id)
+ assert.equal(available[0].place.guestWalk,undefined)
+ assert.equal((await call({action:'join',id:seat.id},b)).body.plan.status,'confirmed')
+ assert.equal((await call({action:'read'},a)).body.plan.status,'confirmed')
+ assert.equal(calls.length,1)
+ assert.equal(JSON.parse((await st.state()).body).venues,undefined)
+ db.close()
+})
+test('Location expires between visits, with no centre fallback',()=>{
+ const run=setup()
+ const later=now+31*60000
+ const view=run('A',undefined,later)
+ assert.equal(view.me.located,false)
+ assert.deepEqual(view.nearby,[])
+ assert.throws(()=>run('A',{...post,place:5},later),/location/)
+ assert.ok(run('A',{action:'settings',walk:10,loc:profile.loc},later).nearby.length)
+})
+test('The live entry offers GPS before signup and omits the walkthrough',async()=>{
+ const {readFileSync}=await import('node:fs')
+ const {runInNewContext}=await import('node:vm')
+ const nodes=new Map()
+ const querySelector=key=>{
+  if(!nodes.has(key))nodes.set(key,{isConnected:true,close(){}})
+  return nodes.get(key)
+ }
+ const actions=[]
+ const ctx={document:{querySelector},setInterval(){},isSecureContext:true,alert:assert.fail,
+  navigator:{geolocation:{getCurrentPosition(ok){ok({coords:{latitude:48.237182,longitude:16.321442,accuracy:20}})}}},
+  fetch:async(url,{body})=>{
+   const data=JSON.parse(body)
+   actions.push(data)
+   return {ok:true,json:async()=>data.action==='read'?{me:null,signedOut:true}:
+    {nearby:[{name:'A & B',osm:'node/321',hours:'unknown',walk:7}],mapStatus:'ready'}}
+  }}
+ for(const file of ['ui.js','app.js'])runInNewContext(readFileSync(new URL('./public/'+file,import.meta.url),'utf8'),ctx)
+ await new Promise(resolve=>setImmediate(resolve))
+ const entry=querySelector('main').innerHTML
+ assert.match(entry,/Use my location/)
+ assert.doesNotMatch(entry,/Try the demo|Sample|pilot/i)
+ assert.equal(actions.length,1)
+ runInNewContext('findNearby()',ctx)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(actions[1].action,'nearby')
+ assert.deepEqual(actions[1].loc,{lat:48.237,lon:16.321})
+ assert.match(querySelector('#guestPlaces').innerHTML,/A &amp; B/)
 })

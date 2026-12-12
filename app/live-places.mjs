@@ -23,7 +23,7 @@ export function query(tiles) {
   const ys=tiles.map(t=>Number(t.split(':')[0])), xs=tiles.map(t=>Number(t.split(':')[1]))
   const box=[Math.min(...ys)*size.lat,Math.min(...xs)*size.lon,(Math.max(...ys)+1)*size.lat,(Math.max(...xs)+1)*size.lon]
     .map(v=>v.toFixed(4)).join(',')
-  return `[out:json][timeout:25];nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|canteen)$"]["name"]["access"!~"^(private|no)$"](${box});out center tags 3000;`
+  return `[out:json][timeout:12];nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|canteen)$"]["name"]["access"!~"^(private|no)$"](${box});out body center 5000;`
 }
 export function parse(json) {
   return (json.elements||[]).filter(e=>(e.type==='node'||e.type==='way') && e.tags?.name).map(e=>({
@@ -35,13 +35,16 @@ export function parse(json) {
 }
 
 // Fetch the area; try the next public instance if one is busy. Failure returns null.
-const agent={'User-Agent':'SameTable/0.1 (meal pilot; github.com/JustaRsearchGuy/same-table)'}
+const agent={'User-Agent':'SameTable/0.1 (Vienna; github.com/JustaRsearchGuy/same-table)'}
 export async function fetchArea(tiles,get=fetch) {
   for(const url of endpoints) {
     try {
       const res=await get(url,{method:'POST',body:new URLSearchParams({data:query(tiles)}),
         headers:agent,signal:AbortSignal.timeout(10000)})
-      if(res.ok){const data=await res.json();if(!data.remark && Array.isArray(data.elements))return parse(data)}
+      if(res.ok){const data=await res.json();if(!data.remark && Array.isArray(data.elements)){
+          const rows=parse(data)
+          if(rows.length || !data.elements.length)return rows
+        }}
     } catch {}
   }
   return null
@@ -52,7 +55,9 @@ export async function fetchArea(tiles,get=fetch) {
 // Overpass is tried again later.
 export const nominatim='https://nominatim.openstreetmap.org/search'
 export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>setTimeout(r,ms))) {
-  const box=[lon-.018,lat+.012,lon+.018,lat-.012].map(v=>v.toFixed(4)).join(',')
+  // Align edges to the grid so the box never discloses a person's rounded centre.
+  const box=[Math.floor((lon-.018)/size.lon)*size.lon,Math.ceil((lat+.012)/size.lat)*size.lat,
+    Math.ceil((lon+.018)/size.lon)*size.lon,Math.floor((lat-.012)/size.lat)*size.lat].map(v=>v.toFixed(4)).join(',')
   const rows=[]
   for(const amenity of ['cafe','restaurant']) {
     if(amenity!=='cafe') await pause(1100)
@@ -70,26 +75,27 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
   }
   return rows.filter(p=>Number.isFinite(p.lat) && Number.isFinite(p.lon))
 }
-// Searches run one at a time (shared if the same area is asked twice). A failed area waits
-// 2 minutes; other areas are not held up. Fallback results count as tiles for one day only.
-let queue=Promise.resolve()
+// Share simultaneous searches for the same area. A failed area waits
+// 90 seconds; other areas are not held up. Fallback results count as tiles for one day only.
+
 const running=new Map(), failed=new Map()
 export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause) {
   if(!loc) return []
   const tiles=missingTiles(s,loc,now)
+  for(const [key,t] of failed)if(now-t>=90000)failed.delete(key)
   const area=tileOf(loc)
   if(!tiles.length || now-(failed.get(area)||0)<90000) return []
   const key=tiles.join()
   if(running.has(key)) return running.get(key)
-  const job=queue.then(async()=>{
+  const job=(async()=>{
     const rows=await fetchArea(tiles,get)
     if(rows) return tiles.map(tile=>({tile,rows:rows.filter(p=>tileOf(p)===tile)}))
-    failed.set(area,now)
     const near=await fetchNearby(loc,get,pause)
-    return near.length ? tilesFor(loc).map(tile=>({tile,partial:true,rows:near.filter(p=>tileOf(p)===tile)})) : []
-  }).finally(()=>running.delete(key))
+    if(!near.length)failed.set(area,now)
+    return near.length ? tiles.map(tile=>({tile,partial:true,rows:near.filter(p=>tileOf(p)===tile)})) : []
+  })().finally(()=>running.delete(key))
   running.set(key,job)
-  queue=job.catch(()=>{})
+
   return job
 }
 // Where to look for someone: a new location they just shared, or their saved one. None: no search.

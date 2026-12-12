@@ -7,7 +7,7 @@ if(process.env.DB!==':memory:' || import.meta.main)await import('./load-places.m
 const db=new DatabaseSync(process.env.DB || new URL('./meals.sqlite',import.meta.url))
 const st=store(sqliteDb(db))
 await st.init()
-const types={'index.html':'text/html','style.css':'text/css','ui.js':'text/javascript',
+const types={'waitlist.svg':'image/svg+xml','waitlist.html':'text/html','waitlist.js':'text/javascript','index.html':'text/html','style.css':'text/css','ui.js':'text/javascript',
   'app.js':'text/javascript','plate.svg':'image/svg+xml','manifest.webmanifest':'application/manifest+json',
   'sw.js':'text/javascript','review.html':'text/html','review.js':'text/javascript',
   'icon-192.png':'image/png','icon-512.png':'image/png','apple-touch-icon.png':'image/png'}
@@ -23,7 +23,7 @@ export async function handle(req,res,port) {
     return res.end(html.replaceAll('Same Table','Same Place')
       .replace('<link rel="manifest" href="manifest.webmanifest">',''))
   }
-  const file=req.url==='/'?'index.html':req.url.slice(1)
+  const file=req.url==='/'?'index.html':req.url==='/waitlist'?'waitlist.html':req.url.slice(1)
   if(req.method==='GET' && Object.hasOwn(types,file)) {
     res.setHeader('Content-Type',types[file]+'; charset=utf-8')
     return res.end(readFileSync(new URL('./public/'+file,import.meta.url)))

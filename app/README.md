@@ -1,4 +1,4 @@
-# Same Table local pilot
+# Same Table
 
 Run from the repository root with Node 22.5 or newer (tested on 22 and 26). No package install or credentials required.
 
@@ -22,7 +22,23 @@ Run the tests from the root with `node --test app/app.test.mjs`.
 The client smoke test uses a small DOM stub. The SQLite test uses an in-memory
 database and invokes the HTTP handler without opening a network socket.
 
-## Online (Cloudflare Pages + D1)
+## Production
+
+[The public app](https://same-table-90w.pages.dev/) runs on Cloudflare Pages.
+Visitors can check their area without registering. The browser requests location
+only after a tap, rounds the fix and sends it to the API. Only a coarse area goes
+to the map service. An anonymous search returns venue information only.
+A Same Table account is required to share a seat or plan. The old demo URL redirects
+to the live site. The QR code still opens /waitlist with a direct link to the app.
+
+Run `node --test app/app.test.mjs`, then `sh app/package-pages.sh` with the installed
+esbuild on PATH. Upload the resulting zip to the production Pages project.
+A GitHub push alone does not deploy. The package includes a single Worker for /api
+and /api/waitlist. DB is the preferred database binding. The current direct upload
+uses separate tables in WAITLIST when DB is absent. Preserve the existing database
+when redeploying. Changing DB without migrating accounts will hide previous data.
+
+## Alternative Pages setup with Git integration
 
 Online the app runs on Cloudflare's free plan: Pages serves the site, a Pages Function
 (`functions/api.js`) runs the same API as the local server (`app/api.mjs`), and a **D1**
@@ -62,10 +78,9 @@ server (or, in the browser demo, the browser) asks for the 2 × 2 km map tiles a
 in one request. Only the tile area is sent, never the exact location. If Overpass does not answer,
 OpenStreetMap's Nominatim search fills in cafés and restaurants in the 20-minute box around
 the person (searched again after a day). The first search for a new area can take up to
-about 20 seconds; the app shows the places on its next refresh. Tiles are kept in
-the state for 7 days and shared by everyone; if Overpass fails, the known places stay and
-the next try waits 10 minutes. The built-in cafés and an imported `vienna.json` still work
-without network. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
+about 20 seconds; the app shows the places on its next refresh. The server caches public map data in separate osm_tiles rows for
+seven days, one day for partial results. A failed search backs off for 90 seconds.
+No prebuilt venues are served in production. The seed list lives only in tests. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
 
 ## Operator review
 
@@ -79,7 +94,7 @@ Without a key the review is switched off. `node app/review.mjs` does the same fo
 
 - **GPS:** the app needs the real location. Until someone shares it, the home screen only asks
   for it: no seats, no cafés, no posting. After one tap on "Share my location", the app refreshes the position each time it opens (at most every
-  5 minutes) and only sends it when it moved more than about 200 m. Rounded to about 100 m.
+  5 minutes) and rounds it to about 100 m. After 30 minutes it requires a fresh fix on the next visit unless there is an active meal.
   Phones only allow location on https (Cloudflare) or on the local computer.
 - **Offline and install:** `sw.js` keeps a copy of the app, so it opens without network and
   can be installed (PNG icons for Android, apple-touch-icon for iPhone). The API is never cached.
@@ -88,15 +103,14 @@ Without a key the review is switched off. `node app/review.mjs` does the same fo
 
 ## Scope
 
-Loopback only. Keep the server private and use sample data. Sign in with a username and
+The local development server is loopback only. Use sample data locally. Sign in with a username and
 password (see Accounts). The server stores
 the local pilot state in meals.sqlite in the app directory. Set DB to a
 separate file or :memory: to change this. The whole state is one transactional
 record for small local trials. It has no automated retention or backup.
 
 Covered from `docs/requirements.md`: profile and avatar builder, editable host gender without guest filtering,
-today or tomorrow windows, walking distance 5–20 min from your location or the city
-centre (location rounded to about 100 m and never shown), 16 fallback Vienna cafés from
+today or tomorrow windows, walking distance 5–20 min from your location, live venues from
 OpenStreetMap with credit, three places near both people for the picker, auto mode
 picks the closest, open seats with late join, host can remove a guest, Table set
 screen with "Find each other" help (description of the other avatar, show your avatar
@@ -105,7 +119,7 @@ and removals, five points in 30 days close the account, blocking, private feedba
 install guide on first start, reminder banner and notifications while the page is open.
 
 Not yet: Google or email login (R1), Web Push in the background (R35), email (R37),
-full holiday and seasonal hours, pedestrian routing, production hosting.
+full holiday and seasonal hours, pedestrian routing.
 
 ## Vienna venues and meal windows
 
@@ -118,24 +132,12 @@ walk. The midpoint breaks ties. The picker sees up to three options and the
 automatic flow takes the first. Both must confirm. Open seats keep the posted time
 and are checked again at join. Walks are estimates, not pedestrian routes.
 
-The local server and static build automatically download the Geofabrik Austria
-extract when app/vienna.json is missing or at least seven days old. Allow 2 GB
-of temporary space. A clean Pages build downloads the extract on each build.
-The build waits for import. The local server starts immediately with the previous
-snapshot or 16 fallback cafés and checks daily in the background. Set
-`OSM_WEEKLY=0` for offline builds or local runs using only existing data.
-Browsers only receive the Vienna catalogue. No user coordinates go to Geofabrik. A failed
-download or import retains the prior catalogue. Confirmed plans retain a snapshot.
-For a one-time update before a static build run
-
-```sh
-node app/refresh.mjs
-node app/build-static.mjs _site
-```
+Production queries OpenStreetMap at runtime. Optional local imports and the
+browser-only development build are separate from the release package.
 
 To import an existing Geofabrik file offline use
 `node app/import-osm.mjs austria-latest.osm.pbf`. The output is app/vienna.json.
-Builds without that file use the fallback cafés. Static hosting serves a snapshot
+There is no bundled venue list. Static hosting serves a snapshot
 and does not run the weekly job. The static demo shares data only within one
 browser profile. Do not enter real locations on a shared device.
 
@@ -152,9 +154,3 @@ intervals and days off. It rejects known closures during the meal. Missing
 hours and unsupported schedules (for example public holiday exceptions)
 are labelled **Check hours**. Never treat a schedule as a live opening guarantee.
 
-## Direct upload
-
-Run `sh app/package-pages.sh` with the installed esbuild on PATH. The zip contains a public
-sample at /demo/ with in-memory meals, the pilot at / and the QR destination at /waitlist.
-For this deployment WAITLIST is the D1 binding for signup emails. The pilot uses DB
-when configured, otherwise separate tables in WAITLIST. Demo state resets on reload.

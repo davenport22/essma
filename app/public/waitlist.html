@@ -2,13 +2,16 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Join the Vienna waitlist · Same Table</title>
+<title>Same Table · Vienna</title>
 <link rel="icon" href="/plate.svg">
 <link rel="stylesheet" href="/style.css">
 <header><a href="/" class="brand" style="text-decoration:none;color:inherit"><img src="/plate.svg" width="54" alt="">Same Table</a><small>Vienna</small></header>
 <main style="max-width:530px;margin:6vh auto" class="stack">
-<h1>Save me <em>a seat.</em></h1>
-<p>Meet someone for a meal in Vienna. Join the waitlist and we’ll email you when Same Table opens.</p>
+<h1>One meal, <em>two seats.</em></h1>
+<p>Same Table is open in Vienna. See cafés near you and invite someone to join you for a meal.</p>
+<a class="try" href="/">Open Same Table →</a>
+<h2>Prefer to wait?</h2>
+<p>Join the waitlist for one email about the wider rollout.</p>
 <form class="panel stack" method="post" action="/api/waitlist">
 <label>Email address<input type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" name="email"></label>
 <input name="website" hidden autocomplete="off" tabindex="-1">
@@ -16,7 +19,7 @@
 <small>By joining, you agree to one launch email. We store your address and signup time for this purpose only.</small>
 </form>
 <p role="status" aria-live="polite"></p>
-<a href="/demo/">Try the demo →</a>
+
 </main>
 <script src="/waitlist.js"></script>
 </html>

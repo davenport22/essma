@@ -6,7 +6,7 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 - **R1** Users sign up with a **username and password** (decided 2026-12-12). No email for now, so **no password reset**: whoever forgets their password creates a new account. Google, email login and Apple later. No ID check.
 - **R2** Profile: first name, self-designed avatar, what you do, 2–3 conversation topics, self-declared gender. No age, no looks, no ratings.
 - **R3** Avatar: **no photo at all.** Each user designs a simple drawn avatar on the phone by choosing hair style, hair colour, skin tone, extras (glasses, beard) and top colour. It can be changed any time. Other users only see this avatar.
-- **R4** Same-gender option: a user can choose to be matched with or joined by people of their own (self-declared) gender only.
+- **R4** People can edit their own gender before posting. Gender does not restrict who can find or join a table.
 
 ## Posting free time
 - **R5** A user posts a free **time window** for **today or tomorrow** (e.g. 13:00–14:00). Any time of day is allowed.

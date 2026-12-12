@@ -13,14 +13,12 @@
 <button id="find" onclick="home()">Find a table</button>
 <button id="plans" onclick="myTable()">My table</button>
 <div class="identity"><button id="portrait" aria-label="Design your avatar" onclick="editFace()"></button><button id="me" onclick="profile()">Profile</button></div></nav></header>
-<aside id="waitlist">
- <div class="showcase"><h1>One meal, two seats.</h1><p>Find a café in Vienna and someone to share a meal with.</p>
- <a class="try" href="/demo/">Try the demo →</a><small>No account or location needed</small></div>
- <a href="https://same-table-90w.pages.dev/waitlist" class="waitlist">
- <img src="waitlist.svg" width="123" height="123" alt="Scan to join the Vienna waitlist">
- <span><strong>Join the Vienna waitlist →</strong><br>Scan or tap for a launch invitation.</span></a>
+<main tabindex="-1"><p class="welcome" role="status">Opening Same Table…</p></main>
+<aside id="waitlist" hidden>
+ <a href="/waitlist" class="waitlist">
+ <img src="waitlist.svg" width="104" height="104" alt="Scan to open Same Table">
+ <span><strong>Share Same Table</strong><br>Scan to get started in Vienna or join the waitlist.</span></a>
 </aside>
-<main tabindex="-1"></main>
 <dialog><div class="row"><h2 id="heading"></h2><button aria-label="Close" onclick="dlg.close()">✕</button></div><section class="stack"></section></dialog>
 <footer><span>Vienna · Walks are estimates. Check hours before leaving. Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors.</span> <button onclick="installHelp()">Add to home screen</button></footer>
 <script src="ui.js"></script>
