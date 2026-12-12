@@ -1,0 +1,83 @@
+# Same Table: concept, decisions and open questions
+
+Status: updated after the eighth discussion on 2026-12-12. Points under **Decided** are agreed for the first version.
+
+## The core idea
+
+- People say when they are free to eat (today or tomorrow), within a time window, near where they are.
+- The app connects two people nearby whose time windows overlap so they can eat together at a real place.
+- It is **not a dating app**. The point is not to eat alone and maybe have a good conversation.
+
+UI mock-up (5 phone screens, clickable, kept outside the repo): https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ
+
+## Decided
+
+### Basics
+- **One-on-one only.** Two people per meal.
+- **Any time of day.** Lunch is the main case, but breakfast, dinner and late night are allowed.
+- **Today or tomorrow.** You can post for today or tomorrow, nothing further ahead.
+- **Always a concrete time window** (for example 13:00–14:00).
+- **Always a real public place** (restaurant, café, canteen), never just an area.
+- **Available everywhere** from the start. No launch city, district or company.
+- **Business model:** not now.
+
+### How you find someone
+Both start the same way: you set a time window and the app uses your GPS to look nearby.
+- **"I pick the place"** or **"Plan it for me"**: this is just each person's answer to "do I want to choose the place?"
+- **Exactly one person picks the place; the other says yes or no to a finished plan.** Who picks:
+
+  | You | The other person | Who picks |
+  |---|---|---|
+  | I pick | Plan it for me | You |
+  | Plan it for me | I pick | The other person |
+  | I pick | I pick | Whoever posted first |
+  | Plan it for me | Plan it for me | The app |
+
+- **Order:** the picker sees the person and 3 places nearby, picks one and says yes. Only then does the other person get the finished plan and say yes or no. Meanwhile the picker sees "Waiting for Anna". If the other says no, the picker gets the next suggestion, and the "no" counts toward the skips of the person who said it.
+- When the app picks (both chose "plan it for me"), both get the finished plan and both must say yes.
+- **Joining (tables nearby):** you see people near you with a free seat and tap **"Join"**. **No approval from the host**: posting an open table already counts as the yes. *(This replaces the earlier decision that the host approves every request: too much friction.)* Someone who has already started can tick "join for coffee OK".
+- **First come, first served:** a post is for one other person. The first person who joins gets the seat and the post disappears for everyone else.
+- **Host can remove the person who joined** (plans change, changed their mind), but **this gives the host a point**, so it can't be done often.
+- **Saying no:** "No, next one" is limited to **2–3 times per day**.
+- **Pre-planned, not a surprise:** a post can be short notice (e.g. 1 hour before), but nobody should turn up unannounced in the middle of a meal unless the host ticked "join for coffee OK".
+
+### What you see of the other person
+- First name, a drawn avatar (see below), what they do, 2–3 conversation topics. **No age, nothing about looks.**
+- The shared time and the place with walking time. **Never their exact location.**
+
+### Drawn avatars instead of photos (idea, shown in the mock-up)
+- You upload a photo of yourself, and the app turns it into a very simple, child-like drawing (hair, glasses, colours).
+- Others see only the drawing: enough to spot you at the restaurant, but never your real photo. Fits "not dating".
+- Open: is the photo deleted right after the drawing is made? Can you redraw it when your look changes? Who checks that the drawing matches the person?
+
+### Not dating
+- Profile as above. Wording is "lunch" and "table", never "match" or "date".
+- Report reason "this felt like a date attempt"; repeated reports lead to removal.
+- **Same-gender option:** you can choose to meet only people of your own gender (e.g. women-only for women). **Gender is self-declared** in the profile, no ID check.
+
+### After both say yes
+- **No free chat.** Only ready-made messages: "I'm here", "Running 5 min late", "Got a table inside", "Need to cancel". (As in the mock-up.)
+
+### Registration and safety
+- Account required: sign in with Apple or Google plus contact details. **No ID check.**
+- Public places only. Block and report.
+- **No visible ratings** (not like Uber's 4.7 stars). Nobody rates people.
+- **Points:** a hidden point for a no-show, for **cancelling less than 30 minutes before**, and for a host removing someone who joined. Other users never see points.
+- **Ban:** **5 points within 30 days removes the account for good.** There is no unlock. *(Replaces the earlier idea of unlocking by sending an explanation.)*
+- **Blocking works both ways:** people you blocked never see your posts, and you never see theirs.
+- **Private feedback after the meal:** after each meal you can tell us privately if the other person was weird or made you uncomfortable. This is not a rating and the other person never sees it. We use it to flag people internally.
+- **Who reviews flags and reports:** we, the operator of the app. An agent from our team looks at each flag or report and decides whether the account is removed.
+
+## Empty map (Decided)
+If nobody near you has posted, the app does not just show an empty list. It encourages you to act: "Nobody near you yet. Be the first: post your free time." and takes you straight to posting.
+
+## Still open
+- Nothing from the concept questions. Next is deciding what to build first.
+
+## Outdated
+- Nothing. README updated to match (PR #4).
+
+## Handover
+- **Changed in this update:** install guide for the PWA is a basic requirement (R34–R36); Google Places; email fallback once there is a domain; adjustable walking distance; answers allowed until 15 min before the meal; `index.html` will be replaced by the app built in another environment. Mock-up has a new install screen (iPhone/Android).
+- **Unresolved:** avatar questions (photo deletion, redraw, check); who sets up Supabase and the Google Places key.
+- **Next action (owner: David and co-founder):** start building the app in the other environment, using `docs/requirements.md`, `docs/ui-design.md` and `docs/architecture.md`.
