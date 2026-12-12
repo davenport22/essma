@@ -3,7 +3,7 @@
 //
 // Accounts: username + password only. There is no email, so a forgotten password cannot be
 // reset: the person creates a new account. Passwords are stored as PBKDF2-SHA256 hashes.
-import {initial,update,learnPlaces} from './model.mjs'
+import {initial,update,learnPlaces,close} from './model.mjs'
 import {fetchMissing,lookFor} from './live-places.mjs'
 import {centre} from './places.mjs'
 
@@ -78,6 +78,25 @@ async function apply(st,change) {
   throw new Refused('Busy, please try again.',503)
 }
 
+// Operator review (R29): people with reports or hidden points, newest first.
+const codes=['All good','Did not show up','Unwanted flirting','Something felt off']
+export function reviewList(s,now=Date.now()) {
+  const month=now-30*day
+  return Object.entries(s.users).map(([id,u])=>({id,name:u.name,job:u.job,closed:u.closed||null,
+      points:(s.points||[]).filter(p=>p.user===id && p.at>month).map(p=>({why:p.why,at:p.at})),
+      reports:s.feedback.filter(f=>f.about===id && f.code>0).map(f=>({what:codes[f.code],note:f.note,at:f.at}))}))
+    .filter(x=>x.reports.length || x.points.length)
+    .sort((a,b)=>Math.max(0,...b.reports.map(r=>r.at||0),...b.points.map(p=>p.at))-Math.max(0,...a.reports.map(r=>r.at||0),...a.points.map(p=>p.at)))
+}
+export async function reviewState(st) {
+  const row=await st.state()
+  return row?JSON.parse(row.body):initial()
+}
+export const closeAccount=(st,id,now=Date.now())=>apply(st,s=>{
+  if(!s.users[id]) throw new Refused('No such person.')
+  close(s,id,'operator',now)
+})
+
 async function signUp(st,q,now,iterations) {
   const username=String(q.username||'').trim().toLowerCase()
   const password=String(q.password||'')
@@ -105,10 +124,16 @@ async function signIn(st,q,now) {
 
 // One API call. Returns {status, body, session}: session is a new token to set,
 // '' to clear the cookie, or undefined to leave it. background(promise) keeps work alive.
-export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000}={}) {
+export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey=''}={}) {
   try {
     const q=JSON.parse(text)
     if(!q || typeof q!=='object' || typeof q.action!=='string') throw new Refused('Invalid request.')
+    if(q.action==='review' || q.action==='review-close') {
+      // Only with the operator key (REVIEW_KEY, at least 24 characters).
+      if(!reviewKey || reviewKey.length<24 || !same(String(q.key||''),reviewKey)) throw new Refused('Wrong review key.',403)
+      if(q.action==='review-close') await closeAccount(st,String(q.id||''),now)
+      return {status:200,body:{people:reviewList(await reviewState(st),now)}}
+    }
     let session
     let id=token && (await st.session(await sha(token)))
     id=id && id.expires>now ? id.account : null

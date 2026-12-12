@@ -8,7 +8,9 @@ const db=new DatabaseSync(process.env.DB || new URL('./meals.sqlite',import.meta
 const st=store(sqliteDb(db))
 await st.init()
 const types={'index.html':'text/html','style.css':'text/css','ui.js':'text/javascript',
-  'app.js':'text/javascript','plate.svg':'image/svg+xml','manifest.webmanifest':'application/manifest+json'}
+  'app.js':'text/javascript','plate.svg':'image/svg+xml','manifest.webmanifest':'application/manifest+json',
+  'sw.js':'text/javascript','review.html':'text/html','review.js':'text/javascript',
+  'icon-192.png':'image/png','icon-512.png':'image/png','apple-touch-icon.png':'image/png'}
 export async function handle(req,res,port) {
   res.setHeader('Cache-Control','no-store')
   res.setHeader('X-Content-Type-Options','nosniff')
@@ -36,7 +38,7 @@ export async function handle(req,res,port) {
     if(body.length>4096) return res.writeHead(413).end()
   }
   const token=req.headers.cookie?.match(/(?:^|; *)session=([a-f0-9]{64})(?:;|$)/)?.[1]
-  const out=await handleApi(st,body,token,{live:process.env.LIVE_PLACES!=='0'})
+  const out=await handleApi(st,body,token,{live:process.env.LIVE_PLACES!=='0',reviewKey:process.env.REVIEW_KEY||''})
   if(out.session!==undefined) res.setHeader('Set-Cookie','session='+out.session+
     '; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(out.session?sessionDays*86400:0))
   res.writeHead(out.status).end(JSON.stringify(out.body))
