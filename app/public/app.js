@@ -57,15 +57,16 @@ async function request(action='read',data={},silent=false){
  if(pending)return
  pending=true
  try{
-  const next=await call({...data,action})
+  const next=await call({...data,action,from:start,to:end})
   $('header small').textContent=label
-  if(silent && JSON.stringify(next)===JSON.stringify(state))return
+  if(silent && JSON.stringify(next)===JSON.stringify(state))return true
   if(!state.me && next.me)same=next.me.same
   if(action!=='profile' && (next.plan || state.plan))page=next.plan?'plan':'home'
   notify(state,next)
   state=next
   if(!silent)dlg.close()
   render()
+  return true
  }catch(e){
   if(!silent)alert(e.message)
   else $('header small').textContent='Offline · Retrying'
@@ -113,7 +114,7 @@ function render(){
  const today=date(Date.now()),tomorrow=date(Date.parse(today+'T12:00Z')+86400000)
  const reach=state.me.walk
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
- main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in central Vienna.</p></div>${banner()}
+ main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}
  <div class="layout"><div class="panel stack"><h2>${icon('time')} Your time</h2>
  <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" onclick="setDay('${d}')">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
  <div class="split"><label>From<input type="time" value="${clock(start)}" onchange="setTime(this,0)"></label><label>Until<input type="time" value="${clock(end)}" onchange="setTime(this,1)"></label></div>
@@ -121,6 +122,7 @@ function render(){
  <div class="split"><label>Walking distance<select onchange="settings({walk:Number(this.value)})">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
  <label>Starting from<button type="button" onclick="locate()">${icon('pin')} ${state.me.located?'My location':'City centre'}</button></label></div>
  <small>${state.me.located?'We use your location only to find people and places nearby. Nobody sees it.':'Tap to use your location instead of Stephansplatz. Nobody else sees it.'}</small>
+ ${state.me.located?'<button class="link" onclick="settings({loc:null})">Use city centre instead</button>':''}
  <label class="check"><input type="checkbox" ${same?'checked':''} onchange="same=this.checked;render()">Only people of my gender</label>
  <button class="choice primary" onclick="post(null,true)">I pick the place →</button>
  <button class="choice" onclick="post(null,false)">Plan it for me →</button>
@@ -134,8 +136,8 @@ function settings(change){
 function locate(){
  if(!globalThis.navigator?.geolocation)return alert('This browser cannot share a location.')
  navigator.geolocation.getCurrentPosition(
-  p=>settings({loc:{lat:p.coords.latitude,lon:p.coords.longitude}}),
-  ()=>alert('Location is off. We keep using the city centre.'),{maximumAge:600000,timeout:10000})
+  p=>settings({loc:{lat:Math.round(p.coords.latitude*1000)/1000,lon:Math.round(p.coords.longitude*1000)/1000}}),
+  ()=>alert('Location unavailable. Your starting point has not changed.'),{maximumAge:600000,timeout:10000})
 }
 function timestamp(d,t){
  const utc=Date.parse(d+'T'+t+'Z')
@@ -160,14 +162,24 @@ function person(p){
 function when(x){
  return `${date(x.start)===date(Date.now())?'Today':'Tomorrow'} · ${clock(x.start)}–${clock(x.end)}`
 }
+function details(v){
+ const walks=v.guestWalk ? 'You ~'+v.walk+' min · Guest ~'+v.guestWalk+' min' : '~'+v.walk+' min walk'
+ const hours={open:'Scheduled open',closed:'Unavailable',unknown:'Check hours'}
+ return walks+' · '+hours[v.hours]
+}
 function place(x){
- return `<div class="place"><strong>${icon('pin')}${x.place?escapeText(x.place.name):'Place to be chosen'}</strong><p>${x.place?x.place.walk+' min walk · ':''}${when(x)}</p></div>`
+ return `<div class="place"><strong>${icon('pin')}${x.place?escapeText(x.place.name):'Place to be chosen'}</strong><p>${x.place?details(x.place)+' · ':''}${when(x)}</p></div>`
 }
 function picker(list){
- return `<div class="stack" role="radiogroup" aria-label="Public place">${list.map((v,i)=>`<label class="cafe"><input type="radio" name="venue" value="${v.i}" ${i?'':'checked'}>${escapeText(v.name)}<small>${v.walk} min walk</small></label>`).join('')}</div>`
+ return `<div class="stack" role="radiogroup" aria-label="Public place">${list.map((v,i)=>`<label class="cafe"><input type="radio" name="venue" value="${v.i}" ${i?'':'checked'}>${escapeText(v.name)}<small>${details(v)}</small></label>`).join('')}</div>`
 }
 const venue=()=>Number(document.querySelector('[name=venue]:checked')?.value)
-function openSeat(){
+async function openSeat(){
+ if(pending)return
+ if(start<=Date.now() || end-start<1800000)return alert('Choose a future window of at least 30 minutes.')
+ if(!await request('read',{},true))return alert('Could not refresh cafés. Try again.')
+ if(state.plan || state.window?.[0]!==start || state.window?.[1]!==end)return
+ if(!state.nearby.length)return modal('No cafés available','<p>Try a longer walk or another time.</p>')
  modal('Open a seat',`<strong>${when({start,end})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>The first guest to join confirms the meal.</p><button class="primary" onclick="post(venue(),false,$('#late').checked)">Open a seat</button>`)
 }
 function post(place,pick,late=false){request('post',{start,end,place,pick,late,same})}
@@ -180,23 +192,23 @@ function planView(x){
  const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
  let content=''
  if(x.status==='proposal'){
-  content=x.accepted||!x.ready?'<p>Waiting for your guest to reply.</p>':`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" onclick="act('yes','${x.id}',{place:venue()})">Yes, count me in</button>`
+  content=!x.options.length?'<p>No suitable café remains. Skip to find another plan.</p>':x.accepted||!x.ready?'<p>Waiting for your guest to reply.</p>':`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" onclick="act('yes','${x.id}',{place:venue()})">Yes, count me in</button>`
   content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button onclick="act('skip','${x.id}')">No, next one</button>`
  }
  if(x.status==='open')content='<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
  if(x.status==='waiting')content='<p>We’re looking for someone free at the same time nearby. Keep this page open for updates.</p>'
- const actions=`<div class="row"><button onclick="if(confirm('Cancel this plan?'))act('cancel','${x.id}')">Cancel plan</button>${x.removable?`<button class="link" onclick="if(confirm('Remove ${escapeText(x.person.name)} from your table? The seat opens again.'))act('remove','${x.id}')">Remove guest</button>`:''}${x.person?block(x):''}</div>`
+ const actions=`<div class="row"><button onclick="if(confirm('Cancel this plan?'))act('cancel','${x.id}')">Cancel plan</button>${x.removable?`<button class="link" onclick="if(confirm('Remove your guest? The seat opens again.'))act('remove','${x.id}')">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
   main.innerHTML=`<div class="panel narrow stack"><h2>${titles[x.status]}</h2>${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`
   return
  }
- const map=encodeURIComponent(x.place.name+', Vienna, Austria')
+ const map='https://www.openstreetmap.org/'+x.place.osm
  main.innerHTML=`<div class="narrow stack">${banner()}<div class="ticket arrive"><h2>Table set</h2>
  <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">SET</div><div class="avatar">${face(x.person.look)}</div></div>
  <p>You and ${escapeText(x.person.name)}</p>${place(x)}</div>
  <div class="panel stack"><h2>Find each other</h2>
  <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small></div></div>
- <div class="split"><a class="button" target="_blank" rel="noreferrer" href="https://www.google.com/maps/search/?api=1&query=${map}">${icon('pin')} Open in maps</a><button onclick="showMe()">Show my avatar</button></div>
+ <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Open in maps</a><button onclick="showMe()">Show my avatar</button></div>
  <h3>Quick messages</h3>${x.messages.map(t=>`<p><b>${t.mine?'You':escapeText(x.person.name)}</b> · ${messages[t.code]}${t.at?` <small>${clock(t.at)}</small>`:''}</p>`).join('')||'<small>No messages yet. Tap one when you arrive.</small>'}
  <div class="split">${messages.map((t,i)=>`<button onclick="act('message','${x.id}',{code:${i}})">${t}</button>`).join('')}</div>
  ${actions}</div></div>`
@@ -214,4 +226,3 @@ setInterval(()=>{
  if(!dlg.open && page!=='profile' && state.me && !document.hidden &&
   !document.querySelector('input:focus,select:focus') && !$('#note')?.value)request('read',{},true)
 },3000)
-

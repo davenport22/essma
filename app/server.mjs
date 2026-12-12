@@ -4,6 +4,7 @@ import {randomBytes} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {initial,update} from './model.mjs'
 
+if(process.env.DB!==':memory:' || import.meta.main)await import('./load-places.mjs')
 const db=new DatabaseSync(process.env.DB || new URL('./meals.sqlite',import.meta.url))
 db.exec('CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, body TEXT)')
 const read=db.prepare('SELECT body FROM state WHERE id=1')
@@ -59,6 +60,7 @@ export async function handle(req,res,port) {
   }
 }
 if(import.meta.main){
+  if(process.env.OSM_WEEKLY==='1')(await import('./refresh.mjs')).weekly()
   const server=createServer((req,res)=>handle(req,res,server.address().port))
   server.listen(Number(process.env.PORT||4173),'127.0.0.1',()=>{
     console.log('http://127.0.0.1:'+server.address().port)

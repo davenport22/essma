@@ -1,4 +1,5 @@
-import {places,centre,walk} from './places.mjs'
+import {windowHours} from './hours.mjs'
+import {catalogue,centre,walk} from './places.mjs'
 
 export function initial() {
   return {users:{}, meals:[], blocks:[], feedback:[], passes:[], points:[], removed:[]}
@@ -30,11 +31,29 @@ const active=m=>['open','waiting','proposal','confirmed'].includes(m.status)
 const allows=(a,b)=>!(a.same || b.same) || a.gender===b.gender
 const here=u=>u.loc || centre
 const reach=u=>u.walk || 10
-// Places in reach of everyone given, nearest first by the longer of the walks.
-function nearby(...who) {
-  return places.map((p,i)=>({i,far:Math.max(...who.map(u=>walk(here(u),p)))}))
-    .filter(x=>who.every(u=>walk(here(u),places[x.i])<=reach(u)))
-    .sort((a,b)=>a.far-b.far).map(x=>x.i)
+// Rank by hours, then by the longer walk. Break ties near the midpoint.
+function nearby(start,end,...who) {
+  const hours=windowHours(start,end)
+  const midpoint={
+    lat:who.reduce((v,u)=>v+here(u).lat,0)/who.length,
+    lon:who.reduce((v,u)=>v+here(u).lon,0)/who.length
+  }
+  const candidates=[]
+  for(const [i,p] of catalogue){
+    if(Math.abs(p.lat-midpoint.lat)>.014 || Math.abs(p.lon-midpoint.lon)>.021)continue
+    const walks=who.map(u=>walk(here(u),p))
+    if(walks.some((t,k)=>t>reach(who[k])))continue
+    const status=hours(p.hours)
+    if(status==='closed')continue
+    candidates.push({i,unknown:status==='unknown',far:Math.max(...walks),mid:walk(midpoint,p)})
+  }
+  return candidates.sort((a,b)=>a.unknown-b.unknown || a.far-b.far || a.mid-b.mid || a.i-b.i)
+    .map(x=>x.i)
+}
+function available(i,start,end,...who){
+  const p=catalogue.get(i)
+  return p && who.every(u=>walk(here(u),p)<=reach(u)) &&
+    windowHours(start,end)(p.hours)!=='closed'
 }
 
 // Hidden points (R25). Five within 30 days close the account for good (R26).
@@ -57,14 +76,14 @@ function match(s,now) {
   for(const a of s.meals) {
     if(a.status!=='waiting') continue
     const A=s.users[a.host]
+    let options
     const b=s.meals.find(b=> b!==a && b.status==='waiting' &&
       allows(A,s.users[b.host]) &&
       !s.blocks.includes(pair(a.host,b.host)) &&
       !s.passes.some(p=>p.day===day(now) && p.pair===pair(a.host,b.host)) &&
       Math.min(a.end,b.end)-Math.max(a.start,b.start)>=30*minute &&
-      nearby(A,s.users[b.host]).length)
+      (options=nearby(Math.max(a.start,b.start),Math.min(a.end,b.end),A,s.users[b.host]).slice(0,3)).length)
     if(!b) continue
-    const options=nearby(A,s.users[b.host]).slice(0,3)
     const picker=a.pick ? a.host : b.pick ? b.host : null
     a.status=b.status='paired'
     s.meals.push({id:crypto.randomUUID(),host:a.host,guest:b.host,picker,options,
@@ -95,7 +114,7 @@ export function update(s,id,q,now=Date.now()) {
     const me=users[id], host=users[x.host]
     return x.status==='open' && x.host!==id && !host.closed && allows(me,host) &&
       !s.blocks.includes(pair(id,x.host)) && !s.removed.some(r=>r.id===x.id && r.user===id) &&
-      walk(here(me),places[x.place])<=reach(me)
+      available(x.place,x.start,x.end,host,me)
   }
   if(q.action==='profile') {
     const data=profile(q), me=users[id]
@@ -106,6 +125,7 @@ export function update(s,id,q,now=Date.now()) {
     check(me,'Create a profile first.')
     switch(q.action) {
       case 'settings': {
+        check(!current(),'Finish your plan before changing your starting point.')
         check(walks.includes(q.walk))
         if(q.loc!==undefined) {
           const {lat,lon}=q.loc||{}
@@ -124,8 +144,7 @@ export function update(s,id,q,now=Date.now()) {
           start>now && end-start>=30*minute && end<=now+49*60*minute &&
           [day(now),day(now+24*60*minute)].includes(day(start)) && day(start)===day(end),
           'Choose at least 30 minutes today or tomorrow.')
-        check(place===null || Number.isInteger(place)&&place>=0&&place<places.length)
-        check(place===null || walk(here(me),places[place])<=20,'Choose a place within 20 minutes.')
+        check(place===null || available(place,start,end,me),'Choose a café within your walk and opening hours.')
         check(place!==null || start>now+15*minute,'Allow more than 15 minutes for replies.')
         me.same=!!q.same
         meals.push({id:crypto.randomUUID(),host:id,start,end,place,pick:!!q.pick,
@@ -135,6 +154,7 @@ export function update(s,id,q,now=Date.now()) {
       case 'join':
         check(!current() && m && visible(m) && (!q.same || me.gender===users[m.host].gender),
           'This seat is unavailable.')
+        m.saved=catalogue.get(m.place)
         m.guest=id
         m.status='confirmed'
         break
@@ -153,6 +173,8 @@ export function update(s,id,q,now=Date.now()) {
           check(id===m.picker && m.options.includes(q.place))
           m.place=q.place
         }
+        check(available(m.place,m.start,m.end,users[m.host],users[m.guest]),'Venue unavailable. Choose another plan.')
+        m.saved=catalogue.get(m.place)
         m.yes.push(id)
         if(m.yes.length===2) m.status='confirmed'
         break
@@ -197,22 +219,31 @@ export function update(s,id,q,now=Date.now()) {
   if(!me) return {me:null}
   if(me.closed) return {me:null,closed:true}
   match(s,now)
-  const spot=i=>i===null || i===undefined ? null : {i,name:places[i].name,osm:places[i].osm,walk:walk(here(me),places[i])}
+  function spot(i,start,end,guest,saved){
+    if(i==null)return null
+    const p=saved||catalogue.get(i)
+    if(!p)return {i,name:'Venue unavailable',hours:'closed',walk:'–'}
+    return {i,name:p.name,osm:p.osm,walk:walk(here(me),p),
+      guestWalk:guest?walk(here(guest),p):undefined,hours:windowHours(start,end)(p.hours)}
+  }
   function view(x) {
     if(!x) return null
     const person=users[other(x,id)]
     const {status,start,end}=x
-    return {id:x.id,status,start,end,place:spot(x.place),host:x.host===id,late:!!x.late,
+    return {id:x.id,status,start,end,place:spot(x.place,start,end,person,x.saved),host:x.host===id,late:!!x.late,
       person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look,
         sameGender:person.gender===me.gender},
-      options:x.options?.map(spot),removable:x.host===id && !x.sources && !!x.guest,
+      options:x.options?.filter(i=>available(i,start,end,me,person)).map(i=>spot(i,start,end,person)),removable:x.host===id && !x.sources && !!x.guest,
       pick:x.picker===id,ready:!x.picker || x.picker===id || !!x.yes?.length,
       accepted:x.yes?.includes(id),messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
   }
   const past=meals.findLast(x=>x.status==='done' && includes(x,id) &&
     !s.blocks.includes(pair(id,other(x,id))) && !s.feedback.some(f=>f.by===id&&f.id===x.id))
+  const from=Number.isSafeInteger(q.from) && Math.abs(q.from-now)<49*60*minute?q.from:now
+  const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=24*60*minute?q.to:from+60*minute
   const {closed,loc,...profileData}=me
   return {me:{...profileData,walk:reach(me),located:!!loc},plan:view(current()),past:view(past),
-    nearby:(nearby(me).length ? nearby(me) : nearby({...me,walk:20}).slice(0,3)).map(spot),
+    nearby:current()?[]:nearby(from,to,me).slice(0,12).map(i=>spot(i,from,to)),
+    window:[from,to],
     seats:meals.filter(visible).sort((a,b)=>a.start-b.start).map(view)}
 }
