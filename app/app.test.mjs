@@ -160,7 +160,7 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  const {runInNewContext}=await import('node:vm')
  const nodes=new Map()
  function querySelector(key){
-  if(!nodes.has(key))nodes.set(key,{setAttribute(){},showModal(){},close(){}})
+  if(!nodes.has(key))nodes.set(key,{setAttribute(){},showModal(){},close(){},querySelector})
   return nodes.get(key)
  }
  const ctx={document:{querySelector},setInterval(){},alert:assert.fail,

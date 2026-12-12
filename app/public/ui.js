@@ -10,7 +10,7 @@ function describe(a){
 const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function modal(title,html){
  $('#heading').textContent=title
- $('section').innerHTML=html
+ dlg.querySelector('section').innerHTML=html
  if(!dlg.open)dlg.showModal()
 }
 const icons={
