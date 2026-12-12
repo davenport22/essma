@@ -46,9 +46,9 @@ Both start the same way: you set a time window and the app uses your GPS to look
 - The shared time and the place with walking time. **Never their exact location.**
 
 ### Drawn avatars instead of photos (idea, shown in the mock-up)
-- You upload a photo of yourself, and the app turns it into a very simple, child-like drawing (hair, glasses, colours).
+- You take or choose a photo of yourself, and the app turns it into a very simple, child-like drawing (hair, glasses, colours). The drawing is made on your phone; the photo is never uploaded.
 - Others see only the drawing: enough to spot you at the restaurant, but never your real photo. Fits "not dating".
-- Open: is the photo deleted right after the drawing is made? Can you redraw it when your look changes? Who checks that the drawing matches the person?
+- Open: can you redraw it when your look changes? Who checks that the drawing matches the person?
 
 ### Not dating
 - Profile as above. Wording is "lunch" and "table", never "match" or "date".
@@ -78,6 +78,6 @@ If nobody near you has posted, the app does not just show an empty list. It enco
 - Nothing. README updated to match (PR #4).
 
 ## Handover
-- **Changed in this update:** install guide for the PWA is a basic requirement (R34–R36); Google Places; email fallback once there is a domain; adjustable walking distance; answers allowed until 15 min before the meal; `index.html` will be replaced by the app built in another environment. Mock-up has a new install screen (iPhone/Android).
-- **Unresolved:** avatar questions (photo deletion, redraw, check); who sets up Supabase and the Google Places key.
-- **Next action (owner: David and co-founder):** start building the app in the other environment, using `docs/requirements.md`, `docs/ui-design.md` and `docs/architecture.md`.
+- **Changed in this update:** operations must be free except the domain (R38). Consequences: OpenStreetMap instead of Google for places (R39), Google + email login now and Apple sign-in later (R1), avatars drawn on the phone so the photo never leaves it (R3), Cloudflare Pages + Supabase Free. Details in `docs/architecture.md`.
+- **Unresolved:** who sets up the Supabase and Cloudflare accounts; backups and keeping the free project awake; avatar redraw and checks.
+- **Next action (owner: David and co-founder):** start building in the other environment from `docs/requirements.md`, `docs/ui-design.md` and `docs/architecture.md`.
