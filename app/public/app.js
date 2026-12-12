@@ -40,6 +40,8 @@ function note(title,body){
 // The page checks for updates while visible.
 function notify(before,after){
  const a=after.plan,b=before.plan
+ const e=after.ended
+ if(e && before.me && b?.id===e.id)note(e.place?'Nobody joined your seat':'Nobody was free this time',e.place?`${e.place.name} · ${clock(e.start)}`:`${clock(e.start)}–${clock(e.end)}`)
  if(!a || !before.me)return
  if(a.status==='proposal' && b?.status!=='proposal')note('A meal suggestion',`${a.person.name} is free at the same time.`)
  if(a.status==='confirmed' && b?.status!=='confirmed')note('Table set',`${a.person.name} · ${a.place.name} · ${clock(a.start)}`)
@@ -411,7 +413,7 @@ function render(){
  if(state.plan && page==='plan')return planView(state.plan)
  if(!state.me.located && page==='home')return whereView()
  if(page==='plan'){
-  main.innerHTML=`<div class="panel narrow stack"><h2>No plans yet</h2><button class="primary" onclick="home()">Find a table</button></div>`+feedback()
+  main.innerHTML=endedCard()+`<div class="panel narrow stack"><h2>No plans yet</h2><button class="primary" onclick="home()">Find a table</button></div>`+feedback()
   return
  }
  const today=date(Date.now()),tomorrow=date(Date.parse(today+'T12:00Z')+86400000)
@@ -419,7 +421,7 @@ function render(){
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
  const plan=state.plan
  const left=plan?`<div class="panel stack"><h2>${icon(marks[plan.status])} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" onclick="myTable()">Go to my table →</button></div>`:''
- main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}
+ main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}${endedCard()}
  <div class="layout">${left}<div class="panel stack" ${plan?'hidden':''}><h2>${icon('time')} Your time</h2>
  <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" onclick="setDay('${d}')">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
  <div class="split"><label>From<input type="time" value="${clock(start)}" onchange="setTime(this,0)"></label><label>Until<input type="time" value="${clock(end)}" onchange="setTime(this,1)"></label></div>
@@ -497,7 +499,7 @@ function nearbyPanel(){
 // Without the real location the app cannot show anything nearby: one simple screen.
 function whereView(){
  const off=store.getItem('gps')==='off'
- main.innerHTML=`<div class="welcome"><h1>Where are you?</h1><p>We show people and places within walking distance of you.</p></div>
+ main.innerHTML=`<div class="welcome"><h1>Where are you?</h1><p>We show people and places within walking distance of you.</p></div>${endedCard()}
  <div class="panel narrow stack"><p>We save an approximate position for nearby places and tables. Other diners never see it.</p>
  ${gpsMessage?'<p role="status">'+gpsMessage+'</p>':''}
  ${off?'<p class="notice">Location is blocked. Allow it for this site in your phone’s settings, then tap below.</p>':''}
@@ -614,6 +616,14 @@ function planView(x){
 }
 function showMe(){
  modal('Hold up your phone',`<div class="sign"><div class="spot">${face(state.me.look)}</div><b>${escapeText(state.me.name)}</b><p>Same Table · ${escapeText(state.plan.place.name)}</p></div>`)
+}
+// Your own seat or search ran out with nobody: say so instead of letting it vanish.
+function endedCard(){
+ const e=state.ended
+ if(!e)return ''
+ return `<div class="panel narrow stack ended"><h2>${icon('time')} ${e.place?'Nobody joined your seat':'Nobody was free this time'}</h2>
+ <p>${e.place?`Your seat at <b>${escapeText(e.place.name)}</b>`:'Your search'} for ${when(e)} ended without a guest. Try another time or place.</p>
+ <button class="primary" onclick="act('dismiss','${e.id}')">OK, plan something new</button></div>`
 }
 function feedback(){
  const p=state.past

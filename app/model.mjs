@@ -258,6 +258,10 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         s.blocks.push(pair(id,other(m,id)))
         if(mine && active(m)) m.status='cancelled'
         break
+      case 'dismiss':
+        check(m && m.host===id && m.status==='expired')
+        m.seen=true
+        break
       case 'feedback':
         check(mine && m.status==='done' && [0,1,2,3].includes(q.code) &&
           !s.feedback.some(f=>f.by===id&&f.id===m.id))
@@ -291,10 +295,12 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   }
   const past=meals.findLast(x=>x.status==='done' && includes(x,id) &&
     !s.blocks.includes(pair(id,other(x,id))) && !s.feedback.some(f=>f.by===id&&f.id===x.id))
+  // Your own seat or search that ran out with nobody, until you dismiss it (or 12 hours pass).
+  const ended=!current() && meals.findLast(x=>x.host===id && x.status==='expired' && !x.sources && !x.seen && now-x.end<12*60*minute)
   const from=Number.isSafeInteger(q.from) && Math.abs(q.from-now)<49*60*minute?q.from:now
   const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=24*60*minute?q.to:from+60*minute
   const {closed,loc,locatedAt,...profileData}=me
-  return {me:{...profileData,walk:reach(me),located:!!loc,same:!!me.same},plan:view(current()),past:view(past),
+  return {me:{...profileData,walk:reach(me),located:!!loc,same:!!me.same},plan:view(current()),past:view(past),ended:view(ended),
     // While searching, the cafés for the search window (to switch to an open seat); else for the chosen time.
     nearby:(cur=>!cur?nearby(venues,from,to,me).slice(0,12).map(i=>spot(i,from,to)):
       cur.status==='waiting'?nearby(venues,cur.start,cur.end,me).slice(0,12).map(i=>spot(i,cur.start,cur.end)):[])(current()),

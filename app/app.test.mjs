@@ -211,6 +211,34 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  assert.match(main.innerHTML,/Show my avatar/)
 })
 
+test('The creator hears when a seat or search ends with nobody, others never do',()=>{
+ let run=setup()
+ const seat=run('A',{...post,place:5}).plan
+ assert.equal(run('A').ended,null)
+ const after=run('A',{action:'read'},post.start)
+ assert.equal(after.plan,null)
+ assert.equal(after.ended.id,seat.id)
+ assert.equal(after.ended.place.i,5)
+ assert.equal(run('B',{action:'read'},post.start).ended,null)
+ assert.throws(()=>run('B',{action:'dismiss',id:seat.id},post.start))
+ assert.equal(run('A',{action:'read'},post.end+12*3600000).ended,null)
+ run('A',{action:'dismiss',id:seat.id},post.start)
+ assert.equal(run('A',{action:'read'},post.start).ended,null)
+ // A search with nobody free ends 15 minutes before the start; making a new plan hides the note.
+ run=setup()
+ run('C',post)
+ const searched=run('C',{action:'read'},post.start-15*60000)
+ assert.equal(searched.plan,null)
+ assert.equal(searched.ended.place,null)
+ assert.equal(searched.me.located,false)
+ run('C',{action:'settings',walk:10,loc:profile.loc},post.start-15*60000)
+ assert.equal(run('C',{...post,start:post.start+3600000,end:post.end+3600000,place:5},post.start-15*60000).ended,null)
+ // A meal that happened is not "nobody joined".
+ run=setup()
+ const {id}=run('A',{...post,place:5}).plan
+ run('B',{action:'join',id})
+ assert.equal(run('A',{action:'read'},post.end).ended,null)
+})
 test('A new person can sign up while a seat is open',()=>{
  const run=setup()
  run('A',{...post,place:5})
