@@ -1,6 +1,6 @@
 # Same Table: concept, decisions and open questions
 
-Status: updated after the fifth discussion on 2026-12-12. Points under **Decided** are agreed for the first version.
+Status: updated after the sixth discussion on 2026-12-12. Points under **Decided** are agreed for the first version.
 
 ## The core idea
 
@@ -47,21 +47,21 @@ Both start the same way: you set a time window and the app uses your GPS to look
 - Account required: sign in with Apple or Google plus contact details. **No ID check.**
 - Public places only. Block and report.
 - **No visible ratings** (not like Uber's 4.7 stars). Nobody rates people.
-- **Points:** a no-show gives a hidden point, and so does a host removing someone who joined. Other users never see points.
-- **Lock:** **5 points within 30 days locks the account.** To be unlocked, the person sends a short explanation (e.g. by email) and is then reactivated.
+- **Points:** a hidden point for a no-show, for **cancelling less than 30 minutes before**, and for a host removing someone who joined. Other users never see points.
+- **Ban:** **5 points within 30 days removes the account for good.** There is no unlock. *(Replaces the earlier idea of unlocking by sending an explanation.)*
+- **Blocking works both ways:** people you blocked never see your posts, and you never see theirs.
+- **Private feedback after the meal:** after each meal you can tell us privately if the other person was weird or made you uncomfortable. This is not a rating and the other person never sees it. We use it to flag people internally.
 
 ## Empty map (Decided)
 If nobody near you has posted, the app does not just show an empty list. It encourages you to act: "Nobody near you yet. Be the first: post your free time." and takes you straight to posting.
 
 ## Still open (small)
-1. Does a **late cancellation** (e.g. less than 1 hour before) also give a point?
-2. **Unlocking:** who reads the explanation and reactivates the account, and how fast? Can someone be locked a second time for good?
-3. Blocked people should never see your posts, and you never see theirs. (Proposal, not discussed yet.)
+1. **What happens with internal flags** from private feedback or reports: who looks at them, and when does a flag lead to a ban?
 
 ## Outdated
 - Nothing. README updated to match (PR #4).
 
 ## Handover
-- **Changed in this update:** decided the lock (5 points in 30 days, unlock by explanation), first come first served with the post disappearing, host can remove the joiner but gets a point, gender self-declared, empty map encourages people to post. Too Good To Go dropped as a reference.
-- **Unresolved:** the three small points under "Still open".
-- **Next action (owner: David and co-founder):** answer the three small points, then decide what to build first (for example a clickable prototype for a first user test). The mock-up does not yet show the empty-map screen.
+- **Changed in this update:** cancelling less than 30 minutes before gives a point; 5 points in 30 days is a permanent ban with no unlock (replaces unlock by explanation); blocking works both ways; private feedback after the meal to flag people internally.
+- **Unresolved:** how internal flags are reviewed and when they lead to a ban.
+- **Next action (owner: David and co-founder):** decide what to build first (for example a clickable prototype for a first user test). The mock-up does not yet show the empty-map screen or the private feedback after the meal.

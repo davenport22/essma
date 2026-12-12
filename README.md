@@ -17,7 +17,8 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 - One-on-one meals at public places only, any time of day.
 - Profiles: first name, photo, what you do, a few conversation topics. No age, no ratings, never your exact location.
 - Option to meet only people of your own gender (self-declared).
-- Sign in with Apple or Google. Block and report. No-shows give hidden points; 5 points in 30 days locks the account.
+- Sign in with Apple or Google. Block (works both ways) and report. No-shows and late cancellations give hidden points; 5 points in 30 days removes the account for good.
+- After each meal, private feedback if someone was weird. No public ratings.
 
 ## First test
 
