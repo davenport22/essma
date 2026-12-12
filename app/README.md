@@ -22,17 +22,19 @@ Run the tests from the root with `node --test app/app.test.mjs`.
 The client smoke test uses a small DOM stub. The SQLite test uses an in-memory
 database and invokes the HTTP handler without opening a network socket.
 
-## Online demo (GitHub Pages)
+## Online demo (Cloudflare Pages)
 
-`.github/workflows/pages.yml` runs the tests, builds the browser-only version with
-`node app/build-static.mjs _site` and publishes it to GitHub Pages on every push to main.
+Cloudflare Pages builds the browser-only demo from main on every push (free plan).
 There is no server online: the same `model.mjs` runs in the browser and keeps its data in
 `localStorage`. All tabs of one browser share it, and each tab is one person, so open two
 tabs to try joining or matching. Different phones do not see each other; that needs the
 Supabase backend from `docs/architecture.md`.
 
-To switch it on once: repository Settings → Pages → Source: GitHub Actions. On a private
-repository check that the existing plan supports Pages. Keep the repository private.
+One-time setup in the Cloudflare dashboard: Workers & Pages → Create → Pages →
+Connect to Git → this repository, production branch `main`, framework preset None,
+build command `node --test app/app.test.mjs && node app/build-static.mjs _site`,
+build output directory `_site`. `.node-version` pins Node 22. A failing test stops the deploy.
+Try the build locally with `node app/build-static.mjs _site` and any static file server.
 
 ## Operator review
 
