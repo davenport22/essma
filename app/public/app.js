@@ -130,12 +130,19 @@ function confirmation(action,x){
  const p=x.plan
  if(action==='post')return p?.status==='open'?`Table created · ${p.place.name} · ${clock(p.start)}`:p?.status==='waiting'?'Search started. We keep looking for you.':''
  return {join:'You’re in. Table set.',yes:'You said yes',cancel:'Plan cancelled',remove:'Guest removed',profile:'Profile saved',message:'Message sent',feedback:'Thanks. Only our team sees this.',block:'Blocked',
-  'passkey-create':'Passkey saved','passkey-login':'Signed in',login:'Signed in',register:'Account created','email-verify':'Email confirmed','set-password':'Password saved'}[action]||''
+  'passkey-create':'Passkey saved','passkey-remove':'Passkey removed','passkey-login':'Signed in',login:'Signed in',register:'Account created','email-verify':'Email confirmed','set-password':'Password saved'}[action]||''
 }
 // Passkeys: the phone's Face ID, fingerprint or screen lock instead of a password.
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 const bytes=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
 const hasPasskeys=()=>!!globalThis.PublicKeyCredential
+// A label for the passkey list, e.g. "iPhone · Safari". Only the browser's own description is used.
+function deviceName(){
+ const ua=navigator.userAgent
+ const system=/iPhone/.test(ua)?'iPhone':/iPad/.test(ua)?'iPad':/Android/.test(ua)?'Android':/Mac OS X/.test(ua)?'Mac':/Windows/.test(ua)?'Windows':/Linux/.test(ua)?'Linux':'Device'
+ const browser=/Edg/.test(ua)?'Edge':/Firefox|FxiOS/.test(ua)?'Firefox':/Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':''
+ return browser?system+' · '+browser:system
+}
 function passkeyError(e){
  alert(e.name==='NotAllowedError'?'Passkey cancelled or timed out.':e.name==='InvalidStateError'?'This device already has a Same Table passkey.':e.message)
 }
@@ -149,7 +156,7 @@ async function createPasskey(username){
  const r=cred.response
  if(!r.getPublicKey?.())throw Error('This browser can’t save passkeys for Same Table. Update it or use Safari or Chrome.')
  return request('passkey-create',{id:cred.id,clientData:b64(r.clientDataJSON),authData:b64(r.getAuthenticatorData()),
-  publicKey:b64(r.getPublicKey()),alg:r.getPublicKeyAlgorithm()})
+  publicKey:b64(r.getPublicKey()),alg:r.getPublicKeyAlgorithm(),name:deviceName()})
 }
 async function signInPasskey(button){
  button.disabled=true
@@ -169,7 +176,7 @@ async function addPasskey(){
 async function offerPasskey(){
  if(!hasPasskeys())return
  const a=(await call({action:'account'}).catch(()=>({}))).account
- if(!a || a.passkeys)return
+ if(!a || a.passkeys.length)return
  modal('Add a passkey',`<p>Next time, sign in with Face ID, fingerprint or your screen lock. Nothing to remember.</p>
  <button class="primary" onclick="addPasskey()">${icon('key')} Add a passkey</button><button onclick="dlg.close()">Not now</button>`)
 }
@@ -212,6 +219,13 @@ function addEmail(){
  modal('Add your email',`<form class="stack" id="emailForm"><p>Sign in on a new phone with a code sent to this address. Other diners never see it.</p>${emailField}${codeField}<button class="primary">Send code →</button></form>`)
  $('#emailForm').onsubmit=e=>{e.preventDefault();codeStep(e.target,{},()=>{})}
 }
+const day=t=>new Date(t).toLocaleDateString('en-GB',{timeZone,day:'numeric',month:'short',year:'numeric'})
+// Removed here, and the phone's password manager is told so it can drop it too (where supported).
+async function removePasskey(id){
+ if(!confirm('Remove this passkey? You can no longer sign in with it.'))return
+ if(await request('passkey-remove',{id}))
+  PublicKeyCredential.signalUnknownCredential?.({rpId:location.hostname,credentialId:id}).catch(()=>{})
+}
 async function showAccount(){
  const box=$('#account')
  const a=(await call({action:'account'}).catch(()=>({}))).account
@@ -219,8 +233,9 @@ async function showAccount(){
  box.innerHTML=`<h2>${icon('key')} Sign-in</h2><p>Username <b>${escapeText(a.username)}</b></p>
  <p>${a.password?`${icon('check')} Password set`:'No password'}</p>
  <button type="button" onclick="setPassword(${a.password})">${a.password?'Change password':'Set a password'}</button>
- <p>${a.passkeys?`${icon('check')} Passkey on`:'No passkey yet.'}</p>
- ${hasPasskeys()?`<button type="button" onclick="addPasskey()">${icon('key')} ${a.passkeys?'Add a passkey on this device':'Add a passkey'}</button>`:''}
+ ${a.passkeys.length?`<ul class="passkeys">${a.passkeys.map(k=>`<li>${icon('key')}<span><b>${escapeText(k.name||'Passkey')}</b><small>Added ${day(k.created)}${k.used?' · last used '+day(k.used):''}</small></span>
+  <button type="button" class="link" onclick="removePasskey('${k.id}')">Remove</button></li>`).join('')}</ul>`:'<p>No passkey yet.</p>'}
+ ${hasPasskeys()?`<button type="button" onclick="addPasskey()">${icon('key')} ${a.passkeys.length?'Add a passkey on this device':'Add a passkey'}</button>`:''}
  ${a.google?`<p>${icon('check')} Google connected</p>`:''}
  ${a.email?`<p>Email <b>${escapeText(a.email)}</b></p>`:a.emailLogin?'<button type="button" onclick="addEmail()">Add your email</button><small>To sign in on a new phone.</small>':''}`
 }

@@ -256,3 +256,7 @@ h2 .symbol{width:26px;height:26px;margin-right:6px;vertical-align:-3px}
 .switch{text-align:center;border-top:1px solid var(--line);padding-top:16px;font-size:15px}
 .switch .link{padding:4px;text-decoration:underline}
 #account p{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.passkeys{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.passkeys li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}
+.passkeys span{display:grid;flex:1;min-width:0}
+.passkeys small{font-size:13px}

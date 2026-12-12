@@ -53,7 +53,7 @@ async function passkey(site=origin){
    const options=await send({action:'passkey-options',mode:'create',...(username?{username}:{})}),o=body(options)
    if(o.error)return options
    return send({action:'passkey-create',id:b64(id),clientData:b64(clientData('webauthn.create',o.challenge)),
-    authData:b64(auth(0x45,0,[...new Uint8Array(16),0,16,...id])),publicKey:b64(await crypto.subtle.exportKey('spki',keys.publicKey)),alg:-7})
+    authData:b64(auth(0x45,0,[...new Uint8Array(16),0,16,...id])),publicKey:b64(await crypto.subtle.exportKey('spki',keys.publicKey)),alg:-7,name:'iPhone · Safari'})
   },
   async signIn(send,{counter=0,edit=q=>q}={}){
    const o=body(await send({action:'passkey-options',mode:'get'}))
@@ -406,6 +406,8 @@ async function accounts(mail=null){
  const call=(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,live:false,origin,mail,iterations:1000})
  return {db,st,call}
 }
+// Account info with the passkey list reduced to a count, for comparisons.
+const summary=a=>({...a,passkeys:a.passkeys.length})
 test('Passkeys: sign up without a password, sign in, refuse replays, forgeries and cloned keys',async()=>{
  const {st,call}=await accounts()
  const phone=await passkey()
@@ -417,28 +419,42 @@ test('Passkeys: sign up without a password, sign in, refuse replays, forgeries a
  assert.equal(made.body.me,null)
  assert.equal((await (await passkey()).signUp(call,'alex')).body.error,'This username is taken.')
  assert.equal((await call(profile,made.session)).body.me.name,'Alex')
- assert.deepEqual((await call({action:'account'},made.session)).body.account,
+ assert.deepEqual(summary((await call({action:'account'},made.session)).body.account),
   {username:'alex',email:null,passkeys:1,password:false,google:false,emailLogin:false})
+ const [key]=(await call({action:'account'},made.session)).body.account.passkeys
+ assert.equal(key.name,'iPhone · Safari')
+ assert.equal(key.created,now)
+ // The only way in cannot be removed; with a second passkey it can.
+ assert.match((await call({action:'passkey-remove',id:key.id},made.session)).body.error,/only way to sign in/)
+ const spare=await passkey()
+ assert.equal((await spare.signUp(q=>call(q,made.session))).status,200)
+ assert.equal((await call({action:'passkey-remove',id:key.id},made.session)).status,200)
+ assert.equal((await call({action:'account'},made.session)).body.account.passkeys.length,1)
+ assert.equal((await phone.signIn(call)).body.error,'This passkey is not registered with Same Table.')
+ assert.equal((await spare.signIn(call)).status,200)
+ const [kept]=(await call({action:'account'},made.session)).body.account.passkeys
+ const other=await (await passkey()).signUp(call,'otherperson')
+ assert.equal((await call({action:'passkey-remove',id:kept.id},other.session)).body.error,'This passkey is not on your account.')
  assert.ok(!(await st.session(made.session)))
  assert.equal((await call({action:'login',username:'alex',password:''})).body.error,'This account has no password. Sign in with a passkey, Google or an email code.')
 
- const again=await phone.signIn(call)
+ const again=await spare.signIn(call)
  assert.equal(again.body.me.name,'Alex')
  assert.match(again.session,/^[a-f0-9]{64}$/)
  // The same signed answer cannot be used twice.
  let sent
- await phone.signIn(call,{edit:q=>sent=q})
+ await spare.signIn(call,{edit:q=>sent=q})
  assert.equal((await call(sent)).body.error,'Passkey request expired. Try again.')
- const forged=await phone.signIn(call,{edit:q=>({...q,signature:b64(der(new Uint8Array(64).fill(7)))})})
+ const forged=await spare.signIn(call,{edit:q=>({...q,signature:b64(der(new Uint8Array(64).fill(7)))})})
  assert.equal(forged.body.error,'Passkey check failed. Try again.')
  const evil=Buffer.from(JSON.stringify({type:'webauthn.get',challenge:'x',origin:'https://evil.example'})).toString('base64url')
- assert.equal((await phone.signIn(call,{edit:q=>({...q,clientData:evil})})).status,400)
+ assert.equal((await spare.signIn(call,{edit:q=>({...q,clientData:evil})})).status,400)
  assert.equal((await (await passkey('https://evil.example')).signIn(call)).status,400)
  assert.equal((await (await passkey()).signIn(call)).body.error,'This passkey is not registered with Same Table.')
  // A key that counts must keep counting up.
- assert.equal((await phone.signIn(call,{counter:5})).status,200)
- assert.equal((await phone.signIn(call,{counter:3})).body.error,'Passkey check failed. Try again.')
- assert.equal((await phone.signIn(call,{counter:0})).status,400)
+ assert.equal((await spare.signIn(call,{counter:5})).status,200)
+ assert.equal((await spare.signIn(call,{counter:3})).body.error,'Passkey check failed. Try again.')
+ assert.equal((await spare.signIn(call,{counter:0})).status,400)
 
  assert.equal((await call({action:'logout'},again.session)).session,'')
  assert.equal((await call({action:'read'},again.session)).body.signedOut,true)
@@ -487,10 +503,14 @@ test('Older password accounts: username or email, lockout, passkey added alongsi
  const kept=await phone.signUp(q=>call(q,byEmail.session))
  assert.equal(kept.status,200)
  assert.equal(kept.session,undefined)
- assert.deepEqual((await call({action:'account'},byEmail.session)).body.account,
+ assert.deepEqual(summary((await call({action:'account'},byEmail.session)).body.account),
   {username:'alex',email:'alex@example.com',passkeys:1,password:true,google:false,emailLogin:false})
  assert.equal((await call({action:'login',username:'alex',password:'long enough'},undefined,now+16*60000)).status,200)
  assert.equal((await phone.signIn(call)).status,200)
+ // With a password left, the only passkey can go.
+ const [only]=(await call({action:'account'},byEmail.session)).body.account.passkeys
+ assert.equal((await call({action:'passkey-remove',id:only.id},byEmail.session)).status,200)
+ assert.equal((await call({action:'account'},byEmail.session)).body.account.passkeys.length,0)
 })
 test('Google sign-in: PKCE, state check, new account, linked by a confirmed email only',async()=>{
  const {db,st,call}=await accounts()
@@ -512,7 +532,7 @@ test('Google sign-in: PKCE, state check, new account, linked by a confirmed emai
   return {ok:true,json:async()=>({id_token:'e30.'+b64(enc.encode(JSON.stringify(claims)))+'.sig'})}
  }
  const back=s=>route('/api/google?code=c0de&state='+s,start.state,get)
- const who=async out=>(await call({action:'account'},out.session)).body.account
+ const who=async out=>summary((await call({action:'account'},out.session)).body.account)
  claims={iss:'https://accounts.google.com',aud:google.id,sub:'111',email:'Dana@gmail.com',email_verified:true,exp:now/1000+600}
  assert.match((await back('wrong')).location,/expired/)
  assert.match((await route('/api/google?code=c0de&state='+state,undefined,get)).location,/expired/)
@@ -551,7 +571,7 @@ test('Email codes confirm the address, sign in on a new phone and never reveal w
  assert.equal((await call({action:'email-verify',email:'dana@example.com',code:'000000'===last().code?'111111':'000000'})).body.error,'Wrong or expired code.')
  const made=await call({action:'email-verify',email:'dana@example.com',code:last().code})
  assert.match(made.session,/^[a-f0-9]{64}$/)
- assert.deepEqual((await call({action:'account'},made.session)).body.account,
+ assert.deepEqual(summary((await call({action:'account'},made.session)).body.account),
   {username:'dana',email:'dana@example.com',passkeys:0,password:false,google:false,emailLogin:true})
  // With a password: checked before the mail goes out, saved once the code is confirmed.
  assert.equal((await call({action:'email-code',email:'lee@example.com',username:'lee',password:'short'})).status,400)

@@ -37,7 +37,7 @@ export const schema=[
     failures INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, email TEXT, google TEXT)`,
   'CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL)',
   `CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, account TEXT NOT NULL, key TEXT NOT NULL,
-    alg INTEGER NOT NULL, counter INTEGER NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)`,
+    alg INTEGER NOT NULL, counter INTEGER NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, name TEXT)`,
   'CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys(account)',
   `CREATE TABLE IF NOT EXISTS challenges (challenge TEXT PRIMARY KEY, type TEXT NOT NULL, account TEXT,
     username TEXT, expires INTEGER NOT NULL)`,
@@ -55,6 +55,8 @@ export function store(db) {
       // Accounts made before email and Google sign-in have no such columns yet.
       for(const column of ['email','google'])
         try { await db(`ALTER TABLE accounts ADD COLUMN ${column} TEXT`,[],'run') } catch {}
+      // Passkeys saved before they had a device name.
+      try { await db('ALTER TABLE passkeys ADD COLUMN name TEXT',[],'run') } catch {}
       await db('CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts(email)',[],'run')
       await db('CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts(google)',[],'run')
     },
@@ -80,10 +82,11 @@ export function store(db) {
     setGoogle:(id,g)=>db('UPDATE accounts SET google=? WHERE id=? AND google IS NULL',[g,id],'run'),
     setPassword:(id,p)=>db('UPDATE accounts SET salt=?, hash=?, iterations=?, failures=0, locked_until=0 WHERE id=?',[p.salt,p.hash,p.iterations,id],'run'),
     failures:(u,n,until)=>db('UPDATE accounts SET failures=?, locked_until=? WHERE username=?',[n,until,u],'run'),
-    addPasskey:p=>db('INSERT INTO passkeys (id,account,key,alg,counter,created) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING',
-      [p.id,p.account,p.key,p.alg,p.counter,p.created],'run'),
+    addPasskey:p=>db('INSERT INTO passkeys (id,account,key,alg,counter,created,name) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
+      [p.id,p.account,p.key,p.alg,p.counter,p.created,p.name],'run'),
     passkey:id=>db('SELECT * FROM passkeys WHERE id=?',[id],'first'),
-    passkeyCount:a=>db('SELECT COUNT(*) AS n FROM passkeys WHERE account=?',[a],'first'),
+    passkeysOf:a=>db('SELECT id,name,created,used FROM passkeys WHERE account=? ORDER BY created',[a],'all'),
+    dropPasskey:(id,a)=>db('DELETE FROM passkeys WHERE id=? AND account=?',[id,a],'run'),
     // The counter only moves forward (synced passkeys always send 0), so a cloned key shows up.
     passkeyUsed:(id,counter,now)=>db('UPDATE passkeys SET counter=?, used=? WHERE id=? AND (counter<? OR (?=0 AND counter=0))',[counter,now,id,counter,counter],'run'),
     async addChallenge(c,now) {
@@ -275,12 +278,14 @@ async function passkeyCreate(st,q,origin,now,signedIn) {
   const id=String(q.id||'')
   if(auth.length<55+length || b64(auth.subarray(55,55+length))!==id) throw passkeyFailed()
   const alg=Number(q.alg), key=String(q.publicKey||'')
+  // Shown in the profile so people can tell their passkeys apart, e.g. "iPhone · Safari".
+  const name=String(q.name||'').replace(/[^\p{L}\p{N} ·._-]/gu,'').trim().slice(0,40)||null
   await publicKey(key,alg)
   const account=challenge.account
   if(challenge.username) {
     if(await st.addAccount({username:challenge.username,id:account,created:now})!==1) throw taken()
   } else if(account!==signedIn) throw new Refused('Please sign in.',401)
-  if(await st.addPasskey({id,account,key,alg,counter,created:now})!==1) {
+  if(await st.addPasskey({id,account,key,alg,counter,created:now,name})!==1) {
     if(challenge.username) await st.dropAccount(account)
     throw new Refused('This passkey is already registered.')
   }
@@ -353,7 +358,16 @@ async function checkCode(st,q,now,signedIn) {
 }
 async function accountInfo(st,id,emailLogin) {
   const a=await st.accountById(id)
-  return {account:{username:a.username,email:a.email,passkeys:(await st.passkeyCount(id)).n,password:!!a.hash,google:!!a.google,emailLogin}}
+  const passkeys=(await st.passkeysOf(id)).map(k=>({id:k.id,name:k.name,created:k.created,used:k.used}))
+  return {account:{username:a.username,email:a.email,passkeys,password:!!a.hash,google:!!a.google,emailLogin}}
+}
+// Removing a passkey never leaves an account without a way to sign in.
+async function removePasskey(st,q,id,emailLogin) {
+  const a=await st.accountById(id), keys=await st.passkeysOf(id), key=String(q.id||'')
+  if(!keys.some(k=>k.id===key)) throw new Refused('This passkey is not on your account.')
+  if(keys.length===1 && !a.hash && !a.google && !(a.email && emailLogin))
+    throw new Refused('This passkey is your only way to sign in. Set a password first.')
+  await st.dropPasskey(key,id)
 }
 
 // Google sign-in: authorization code flow with PKCE, no Google script on our pages.
@@ -474,6 +488,9 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     if(q.action==='account' && id) return {status:200,body:await accountInfo(st,id,!!mail)}
     if(q.action==='set-password' && id) {
       await newPassword(st,q,id,signedInAt,now,iterations)
+      q.action='read'
+    } else if(q.action==='passkey-remove' && id) {
+      await removePasskey(st,q,id,!!mail)
       q.action='read'
     } else if(['register','login','passkey-login','passkey-create','email-verify'].includes(q.action)) {
       const who=q.action==='register' ? await signUp(st,q,now,iterations,!!mail) :
