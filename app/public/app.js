@@ -123,10 +123,10 @@ function render(){
    page='home'
    request('profile',{...Object.fromEntries(new FormData(e.target)),look:looks[3]})
   }
-  if(!p.name && !installed && !store.getItem('installHelp'))installHelp()
   return
  }
  if(state.plan && page==='plan')return planView(state.plan)
+ if(!state.me.located && page==='home')return whereView()
  if(page==='plan'){
   main.innerHTML=`<div class="panel narrow stack"><h2>No plans yet</h2><button class="primary" onclick="home()">Find a table</button></div>`+feedback()
   return
@@ -136,15 +136,13 @@ function render(){
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
  const plan=state.plan
  const left=plan?`<div class="panel stack"><h2>${icon('plans')} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" onclick="myTable()">Go to my table →</button></div>`:''
- main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${gpsBanner()}${banner()}
+ main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}
  <div class="layout">${left}<div class="panel stack" ${plan?'hidden':''}><h2>${icon('time')} Your time</h2>
  <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" onclick="setDay('${d}')">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
  <div class="split"><label>From<input type="time" value="${clock(start)}" onchange="setTime(this,0)"></label><label>Until<input type="time" value="${clock(end)}" onchange="setTime(this,1)"></label></div>
  <small>Vienna time · Allow at least 30 minutes.</small>
- <div class="split"><label>Walking distance<select onchange="settings({walk:Number(this.value)})">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
- <label>Starting from<button type="button" onclick="locate()">${icon('pin')} ${state.me.located?'My location':'City centre'}</button></label></div>
- <small>${state.me.located?'We use your location only to find people and places nearby. Nobody sees it.':'Tap to use your location instead of Stephansplatz. Nobody else sees it.'}</small>
- ${state.me.located?'<button class="link" onclick="settings({loc:null})">Use city centre instead</button>':''}
+ <label>Walking distance<select onchange="settings({walk:Number(this.value)})">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
+ <small>From where you are now. Nobody sees your location.</small>
  <label class="check"><input type="checkbox" ${same?'checked':''} onchange="same=this.checked;render()">Only people of my gender</label>
  <button class="choice primary" onclick="post(null,true)"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
  <button class="choice" onclick="post(null,false)"><b>Find someone · you pick the café →</b><small>We look for one person and choose the café for you both.</small></button>
@@ -170,15 +168,19 @@ function locate(silent=false){
   settings({loc})
  },e=>{
   if(e.code===1)store.setItem('gps','off')
-  if(!silent)alert(e.code===1?'Location is blocked. Allow it for this site in your phone’s settings to see places near you.':'Location unavailable. Your starting point has not changed.')
+  if(!silent)alert(e.code===1?'Location is blocked. Allow it for this site in your phone’s settings to see places near you.':'Location unavailable right now. Please try again.')
  },{maximumAge:300000,timeout:15000,enableHighAccuracy:false})
 }
 function autoLocate(){
  if(store.getItem('gps')==='on' && state.me && !state.plan && page==='home' && Date.now()-lastFix>300000)locate(true)
 }
-function gpsBanner(){
- if(state.me.located)return ''
- return `<p class="notice">${store.getItem('gps')==='off'?'Location is off, so we use Stephansplatz. Allow location for this site in your phone’s settings to see places near you.':'We use Stephansplatz until you share your location.'} <button class="link" onclick="locate()">Use my location</button></p>`
+// Without the real location the app cannot show anything nearby: one simple screen.
+function whereView(){
+ const off=store.getItem('gps')==='off'
+ main.innerHTML=`<div class="welcome"><h1>Where are you?</h1><p>We show people and places within walking distance of you.</p></div>
+ <div class="panel narrow stack"><p>Your exact location is never shown to anyone.</p>
+ ${off?'<p class="notice">Location is blocked. Allow it for this site in your phone’s settings, then tap below.</p>':''}
+ <button class="primary" onclick="locate()">${icon('pin')} Share my location</button></div>`
 }
 function timestamp(d,t){
  const utc=Date.parse(d+'T'+t+'Z')

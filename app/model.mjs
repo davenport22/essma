@@ -45,10 +45,20 @@ const includes=(meal,id)=>meal.host===id || meal.guest===id
 const other=(m,id)=>m.host===id ? m.guest : m.host
 const active=m=>['open','waiting','proposal','confirmed'].includes(m.status)
 const allows=(a,b)=>!(a.same || b.same) || a.gender===b.gender
-const here=u=>u.loc || centre
+// Only the person's real (shared) location counts; without it nothing is near.
+const here=u=>u.loc
+const located=(...who)=>who.every(u=>u?.loc)
+// Rounded to about 100 m and never shown to anyone (R33).
+function position(loc) {
+  const {lat,lon}=loc||{}
+  check(Number.isFinite(lat) && Number.isFinite(lon) &&
+    Math.abs(lat-centre.lat)<1 && Math.abs(lon-centre.lon)<1,'This pilot covers Vienna only.')
+  return {lat:Math.round(lat*1000)/1000,lon:Math.round(lon*1000)/1000}
+}
 const reach=u=>u.walk || 10
 // Rank by hours, then by the longer walk. Break ties near the midpoint.
 function nearby(start,end,...who) {
+  if(!located(...who))return []
   const hours=windowHours(start,end)
   const midpoint={
     lat:who.reduce((v,u)=>v+here(u).lat,0)/who.length,
@@ -68,7 +78,7 @@ function nearby(start,end,...who) {
 }
 function available(i,start,end,...who){
   const p=catalogue.get(i)
-  return p && who.every(u=>walk(here(u),p)<=reach(u)) &&
+  return p && located(...who) && who.every(u=>walk(here(u),p)<=reach(u)) &&
     windowHours(start,end)(p.hours)!=='closed'
 }
 
@@ -137,6 +147,8 @@ export function update(s,id,q,now=Date.now()) {
     const data=profile(q), me=users[id]
     check(!current() || data.gender===me.gender,'Finish your plan before changing this.')
     users[id]={...me,...data,same:me?.same??false}
+    // The location can come with the profile (asked for when signing up).
+    if(q.loc!==undefined && !current()) users[id].loc=position(q.loc)
   } else if(q.action!=='read') {
     const me=users[id]
     check(me,'Create a profile first.')
@@ -145,16 +157,13 @@ export function update(s,id,q,now=Date.now()) {
         check(!current(),'Finish your plan before changing your starting point.')
         check(walks.includes(q.walk))
         if(q.loc!==undefined) {
-          const {lat,lon}=q.loc||{}
-          check(q.loc===null || Number.isFinite(lat) && Number.isFinite(lon) &&
-            Math.abs(lat-centre.lat)<1 && Math.abs(lon-centre.lon)<1,'This pilot covers Vienna only.')
-          // Rounded to about 100 m and never shown to anyone (R33).
-          me.loc=q.loc && {lat:Math.round(lat*1000)/1000,lon:Math.round(lon*1000)/1000}
+          me.loc=position(q.loc)
         }
         me.walk=q.walk
         break
       }
       case 'post': {
+        check(me.loc,'Share your location first.')
         check(!current(),'You already have a plan.')
         const {start,end,place}=q
         check(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&
@@ -240,8 +249,8 @@ export function update(s,id,q,now=Date.now()) {
     if(i==null)return null
     const p=saved||catalogue.get(i)
     if(!p)return {i,name:'Venue unavailable',hours:'closed',walk:'–'}
-    return {i,name:p.name,osm:p.osm,walk:walk(here(me),p),
-      guestWalk:guest?walk(here(guest),p):undefined,hours:windowHours(start,end)(p.hours)}
+    return {i,name:p.name,osm:p.osm,walk:me.loc?walk(here(me),p):'–',
+      guestWalk:guest?.loc?walk(here(guest),p):undefined,hours:windowHours(start,end)(p.hours)}
   }
   function view(x) {
     if(!x) return null

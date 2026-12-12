@@ -6,7 +6,7 @@ import {initial,update} from './model.mjs'
 
 const now=Date.parse('2026-12-12T10:00Z')
 const profile={action:'profile',name:'Alex',job:'Artist',topics:'Art, tea',
-  gender:'Woman',look:[0,1,2,3,false,true]}
+  gender:'Woman',look:[0,1,2,3,false,true],loc:{lat:48.2085,lon:16.3731}}
 const post={action:'post',start:now+3600000,end:now+7200000,place:null}
 function setup(){
   const s=initial()
@@ -457,4 +457,19 @@ test('Live places: Nominatim fills in when Overpass is busy, without marking til
  const {missingTiles}=await import('./live-places.mjs')
  assert.equal(missingTiles(s,here,now+3600000).length,0)
  assert.ok(missingTiles(s,here,now+25*3600000).length>0)
+})
+test('Without a real location nothing is near: no seats, no cafés, no posting',()=>{
+ const s=initial(),run=(id,q={action:'read'},t=now)=>update(s,id,q,t)
+ run('A',{...profile,name:'A'})
+ run('A',{...post,place:5})
+ const {loc,...noLocation}=profile
+ const view=run('N',{...noLocation,name:'Nora'})
+ assert.equal(view.me.located,false)
+ assert.equal(view.seats.length,0)
+ assert.equal(view.nearby.length,0)
+ assert.throws(()=>run('N',{...post,place:5}),/location/)
+ assert.throws(()=>run('N',{action:'settings',walk:10,loc:null}))
+ const after=run('N',{action:'settings',walk:10,loc:{lat:48.2084,lon:16.3730}})
+ assert.equal(after.me.located,true)
+ assert.equal(after.seats.length,1)
 })

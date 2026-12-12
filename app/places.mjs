@@ -19,7 +19,7 @@ export const places=[
   ['Café Goldegg',48.1896950,16.3761259,'node/1711057804']
 ].map(([name,lat,lon,osm])=>({name,lat,lon,osm}))
 
-// Stephansplatz: used when someone does not share a location.
+// Stephansplatz: middle of the Vienna pilot area (locations must lie within 1° of it).
 export const centre={lat:48.2085,lon:16.3731}
 
 // Walking minutes: straight-line distance, 1.3 for streets, 80 m per minute.
