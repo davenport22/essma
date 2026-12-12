@@ -23,4 +23,6 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 
 Can a newcomer post a time window, get matched with someone nearby, and actually meet for a meal the same day?
 
-Details, decisions and open questions: [docs/concept-first-thoughts.md](docs/concept-first-thoughts.md)
+- Concept, decisions and open questions: [docs/concept-first-thoughts.md](docs/concept-first-thoughts.md)
+- Requirements for the first version: [docs/requirements.md](docs/requirements.md)
+- UI design and screens: [docs/ui-design.md](docs/ui-design.md)
