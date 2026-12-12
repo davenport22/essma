@@ -83,16 +83,13 @@ walk. The midpoint breaks ties. The picker sees up to three options and the
 automatic flow takes the first. Both must confirm. Open seats keep the posted time
 and are checked again at join. Walks are estimates, not pedestrian routes.
 
-The app starts with 16 examples. To enable the Austria extract on the local server
-from the repository root, run
-
-```sh
-OSM_WEEKLY=1 node app/server.mjs
-```
-
-This downloads a large file on first use (allow 2 GB of temporary space).
-While running, the server checks daily and refreshes after seven days. Only the
-server downloads regional data. No user coordinates go to Geofabrik. A failed
+The local server and static build automatically download the Geofabrik Austria
+extract when app/vienna.json is missing or at least seven days old. Allow 2 GB
+of temporary space. A clean Pages build downloads the extract on each build.
+The build waits for import. The local server starts immediately with the previous
+snapshot or 16 fallback cafés and checks daily in the background. Set
+`OSM_WEEKLY=0` for offline builds or local runs using only existing data.
+Browsers only receive the Vienna catalogue. No user coordinates go to Geofabrik. A failed
 download or import retains the prior catalogue. Confirmed plans retain a snapshot.
 For a one-time update before a static build run
 

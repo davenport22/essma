@@ -78,7 +78,7 @@ export async function handle(req,res,port) {
   }
 }
 if(import.meta.main){
-  if(process.env.OSM_WEEKLY==='1')(await import('./refresh.mjs')).weekly()
+  if(process.env.OSM_WEEKLY!=='0')(await import('./refresh.mjs')).weekly()
   const server=createServer((req,res)=>handle(req,res,server.address().port))
   server.listen(Number(process.env.PORT||4173),'127.0.0.1',()=>{
     console.log('http://127.0.0.1:'+server.address().port)
