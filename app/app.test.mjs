@@ -72,11 +72,12 @@ test('Expiry releases both people',()=>{
  run('B',post)
  assert.equal(run('B',undefined,post.start-900000).plan,null)
 })
-test('Gender does not filter seats, block in both directions and cancellation',()=>{
+test('Gender filter (R4), block in both directions and cancellation',()=>{
  const run=setup()
  const {id}=run('A',{...post,same:true,place:0}).plan
- assert.equal(run('C').seats.length,1)
- assert.equal(run('C').me.gender,'Man')
+ assert.equal(run('C').seats.length,0)
+ assert.throws(()=>run('C',{action:'join',id}))
+ assert.equal(run('A').me.same,true)
  run('B',{action:'block',id})
  assert.equal(run('B').seats.length,0)
  run('A',{action:'cancel',id})
@@ -143,7 +144,7 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  assert.match(main.innerHTML,/Nearby places/)
  assert.match(main.innerHTML,/Choose a place/)
  assert.match(main.innerHTML,/hostGender/)
- assert.doesNotMatch(main.innerHTML,/Only people of my gender/)
+ assert.match(main.innerHTML,/Only people of my gender/)
  assert.match(main.innerHTML,/Join →/)
  assert.match(querySelector('#preview').innerHTML,/<svg/)
  ctx.snapshot=run('B',{action:'join',id})
@@ -502,13 +503,13 @@ test('Without a real location nothing is near: no seats, no cafés, no posting',
  assert.equal(after.me.located,true)
  assert.equal(after.seats.length,1)
 })
-test('Host gender is editable before posting without restricting guests',()=>{
+test('Host gender is editable before posting',()=>{
  const run=setup()
  assert.throws(()=>run('A',{action:'settings',walk:10,gender:'invalid'}))
  run('A',{action:'settings',walk:10,gender:'Man'})
  run('A',{...post,place:5,same:true})
  assert.equal(run('C').seats.length,1)
- assert.equal(run('B').seats.length,1)
+ assert.equal(run('B').seats.length,0)
  assert.throws(()=>run('A',{action:'settings',walk:10,gender:'Woman'}))
 })
 test('Concurrent GPS and centre lookups both finish without a default location',async()=>{
@@ -565,9 +566,10 @@ test('Live API ignores fixtures, asks for coordinates, and shares only real venu
  const q={action:'nearby',loc:profile.loc,walk:10,from:post.start,to:post.end}
  assert.equal((await call({action:'nearby'})).status,400)
  assert.equal(calls.length,0)
+ // A new area is loaded before the first answer, so places show straight away.
  const first=(await call(q)).body
- assert.deepEqual(first.nearby,[])
- assert.equal(first.mapStatus,'loading')
+ assert.equal(first.mapStatus,'ready')
+ assert.deepEqual(first.nearby.map(p=>p.name),['Real response'])
  await Promise.all(jobs)
  assert.match(calls[0],/out body center/)
  assert.doesNotMatch(calls[0],/48\.2085|16\.3731/)
@@ -634,4 +636,26 @@ test('The live entry offers GPS before signup and omits the walkthrough',async()
  assert.equal(actions[1].action,'nearby')
  assert.deepEqual(actions[1].loc,{lat:48.237,lon:16.321})
  assert.match(querySelector('#guestPlaces').innerHTML,/A &amp; B/)
+})
+test('A slow Overpass does not hold up the first places: Nominatim answers first, Overpass is saved later',async()=>{
+ const {fetchMissing,nominatim}=await import('./live-places.mjs')
+ let release
+ const overpassDone=new Promise(r=>release=r)
+ const get=async url=>{
+  if(url.startsWith(nominatim))return {ok:true,json:async()=>[{osm_type:'node',osm_id:601,lat:'48.1301',lon:'16.2201',name:'Schnell Café',type:'cafe'}]}
+  await overpassDone
+  return {ok:true,json:async()=>({elements:[{type:'node',id:602,lat:48.1302,lon:16.2202,tags:{name:'Voll Beisl',amenity:'restaurant'}}]})}
+ }
+ const later=[]
+ const found=await fetchMissing(initial(),{lat:48.13,lon:16.22},get,now,async()=>{},f=>later.push(f),5)
+ assert.ok(found.some(t=>t.partial && t.rows.some(p=>p.name==='Schnell Café')))
+ release()
+ await found.rest
+ assert.ok(later.length===1 && later[0].some(t=>!t.partial && t.rows.some(p=>p.name==='Voll Beisl')))
+})
+test('A same-gender-only search is never matched with another gender (R4)',()=>{
+ const run=setup()
+ run('A',{...post,same:true})
+ assert.equal(run('C',post).plan.status,'waiting')
+ assert.equal(run('B',post).plan.status,'proposal')
 })

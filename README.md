@@ -15,7 +15,7 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 
 - One-on-one meals at public places only, any time of day.
 - Profiles: first name, a drawn avatar you design yourself (no photos), what you do, a few conversation topics. No age, no ratings, never your exact location.
-- Gender is self-declared on your own profile. It does not filter other diners.
+- Gender is self-declared on your own profile. Anyone can choose to meet only people of their own gender (R4).
 - Sign in with a username and password. Block (works both ways) and report. No-shows and late cancellations give hidden points; 5 points in 30 days removes the account for good.
 - After each meal, private feedback if someone was weird. No public ratings.
 

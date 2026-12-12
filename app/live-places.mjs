@@ -79,7 +79,10 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
 // 90 seconds; other areas are not held up. Fallback results count as tiles for one day only.
 
 const running=new Map(), failed=new Map()
-export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause) {
+// If Overpass has not answered after `head` ms, Nominatim starts too and the first usable answer
+// wins, so a new area shows places within a few seconds. A later full Overpass answer goes to
+// later(); the returned list then carries `rest`, a promise for that work.
+export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause,later,head=2500) {
   if(!loc) return []
   const tiles=missingTiles(s,loc,now)
   for(const [key,t] of failed)if(now-t>=90000)failed.delete(key)
@@ -87,12 +90,33 @@ export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause) {
   if(!tiles.length || now-(failed.get(area)||0)<90000) return []
   const key=tiles.join()
   if(running.has(key)) return running.get(key)
+  const whole=rows=>tiles.map(tile=>({tile,rows:rows.filter(p=>tileOf(p)===tile)}))
+  const partial=near=>tiles.map(tile=>({tile,partial:true,rows:near.filter(p=>tileOf(p)===tile)}))
   const job=(async()=>{
-    const rows=await fetchArea(tiles,get)
-    if(rows) return tiles.map(tile=>({tile,rows:rows.filter(p=>tileOf(p)===tile)}))
-    const near=await fetchNearby(loc,get,pause)
+    const full=fetchArea(tiles,get), slow=Symbol('slow')
+    let timer, near
+    let rows=await Promise.race([full,new Promise(r=>{timer=setTimeout(r,head,slow)})])
+    clearTimeout(timer)
+    if(rows===slow) {
+      const nearby=fetchNearby(loc,get,pause)
+      const first=await Promise.race([full,nearby.then(n=>({n}))])
+      if(first?.n) {
+        near=first.n
+        if(near.length) {
+          const out=partial(near)
+          out.rest=full.then(r=>r && later && later(whole(r))).catch(()=>{})
+          return out
+        }
+        rows=await full
+      } else {
+        rows=first
+        if(!rows) near=await nearby
+      }
+    }
+    if(rows) return whole(rows)
+    near??=await fetchNearby(loc,get,pause)
     if(!near.length)failed.set(area,now)
-    return near.length ? tiles.map(tile=>({tile,partial:true,rows:near.filter(p=>tileOf(p)===tile)})) : []
+    return near.length ? partial(near) : []
   })().finally(()=>running.delete(key))
   running.set(key,job)
 

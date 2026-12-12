@@ -141,14 +141,27 @@ async function localMap(st,loc,now){
   }
   return area
 }
-async function refresh(st,area,now,get){
-  const found=await fetchMissing(area,area.loc,get,now)
-  await Promise.all(found.map(row=>st.saveTile(row,now)))
+async function refresh(st,area,now,get,background){
+  const save=found=>Promise.all(found.map(row=>st.saveTile(row,now)))
+  const job=fetchMissing(area,area.loc,get,now,undefined,save)
+  // A slower, fuller Overpass answer may arrive after the reply: keep that save alive.
+  background(job.then(found=>found.rest).catch(()=>{}))
+  await save(await job)
+}
+// A new area is loaded before answering (up to `wait` ms), so the first screen already lists
+// real places. A slower search goes on in the background. True when it finished in time.
+async function loadFirst(st,area,now,get,background,wait){
+  const job=refresh(st,area,now,get,background).then(()=>true,()=>true)
+  let timer
+  const done=await Promise.race([job,new Promise(r=>{timer=setTimeout(r,wait,false)})])
+  clearTimeout(timer)
+  if(!done) background(job)
+  return done
 }
 
 // One API call. Returns {status, body, session}: session is a new token to set,
 // '' to clear the cookie, or undefined to leave it. background(promise) keeps work alive.
-export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',get=fetch}={}) {
+export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',get=fetch,wait=9000}={}) {
   try {
     const q=JSON.parse(text)
     if(!q || typeof q!=='object' || typeof q.action!=='string') throw new Refused('Invalid request.')
@@ -163,9 +176,12 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
       const from=Number.isSafeInteger(q.from) && Math.abs(q.from-now)<49*3600000?q.from:now
       const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=day?q.to:from+3600000
       const minutes=walks.includes(q.walk)?q.walk:10
-      const area=await localMap(st,loc,now)
-      const status=live?mapStatus(area,loc,now):'unavailable'
-      if(status==='loading')background(refresh(st,area,now,get).catch(()=>{}))
+      let area=await localMap(st,loc,now)
+      let status=live?mapStatus(area,loc,now):'unavailable'
+      if(status==='loading' && await loadFirst(st,area,now,get,background,wait)) {
+        area=await localMap(st,loc,now)
+        status=mapStatus(area,loc,now)
+      }
       return {status:200,body:{mapStatus:status,nearby:nearbyVenues(area.venues,loc,minutes,from,to)}}
     }
     let session
@@ -192,7 +208,14 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     })
     if(live && body.me?.located && (!body.plan || body.plan.status==='waiting')) {
       body.mapStatus=mapStatus(area,area.loc,now)
-      if(body.mapStatus==='loading')background(refresh(st,area,now,get).catch(()=>{}))
+      if(body.mapStatus==='loading' && await loadFirst(st,area,now,get,background,wait)) {
+        // Answer again with the places just found, for the same time window.
+        const fresh=await apply(st,async state=>{
+          area=await localMap(st,state.users[id]?.loc,now)
+          return update(state,id,{action:'read',from:q.from,to:q.to},now,area.venues)
+        })
+        return {status:200,body:{...fresh,mapStatus:mapStatus(area,area.loc,now)},session}
+      }
     }
     return {status:200,body,session}
   } catch(error) {

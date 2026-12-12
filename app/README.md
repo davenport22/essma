@@ -29,7 +29,7 @@ Visitors can check their area without registering. The browser requests location
 only after a tap, rounds the fix and sends it to the API. Only a coarse area goes
 to the map service. An anonymous search returns venue information only.
 A Same Table account is required to share a seat or plan. The old demo URL redirects
-to the live site. The QR code still opens /waitlist with a direct link to the app.
+to the live site. The QR code on the start page (`app-qr.svg`) opens the app at https://same-table-90w.pages.dev/.
 
 Run `node --test app/app.test.mjs`, then `sh app/package-pages.sh` with the installed
 esbuild on PATH. Upload the resulting zip to the production Pages project.
@@ -75,10 +75,10 @@ whose account was closed (R26) can sign up again under a new name.
 Cafés and restaurants around each person load live from OpenStreetMap through the public
 Overpass API (`live-places.mjs`): when someone opens the app or shares a location, the
 server (or, in the browser demo, the browser) asks for the 2 × 2 km map tiles around them
-in one request. Only the tile area is sent, never the exact location. If Overpass does not answer,
-OpenStreetMap's Nominatim search fills in cafés and restaurants in the 20-minute box around
-the person (searched again after a day). The first search for a new area can take up to
-about 20 seconds; the app shows the places on its next refresh. The server caches public map data in separate osm_tiles rows for
+in one request. Only the tile area is sent, never the exact location. If Overpass has not
+answered after 2.5 seconds, OpenStreetMap's Nominatim search starts too and the first usable
+answer is shown; a later full Overpass answer is still saved. For a new area the server waits
+up to 9 seconds before answering, so the first screen already lists real places. The server caches public map data in separate osm_tiles rows for
 seven days, one day for partial results. A failed search backs off for 90 seconds.
 No prebuilt venues are served in production. The seed list lives only in tests. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
 
@@ -109,7 +109,7 @@ the local pilot state in meals.sqlite in the app directory. Set DB to a
 separate file or :memory: to change this. The whole state is one transactional
 record for small local trials. It has no automated retention or backup.
 
-Covered from `docs/requirements.md`: profile and avatar builder, editable host gender without guest filtering,
+Covered from `docs/requirements.md`: profile and avatar builder, editable gender and the "Only people of my gender" option (R4: filters seats, joins and matches),
 today or tomorrow windows, walking distance 5–20 min from your location, live venues from
 OpenStreetMap with credit, three places near both people for the picker, auto mode
 picks the closest, open seats with late join, host can remove a guest, Table set
