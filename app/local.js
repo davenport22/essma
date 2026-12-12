@@ -1,3 +1,6 @@
+import imported from './catalogue.mjs'
+import {replaceCatalogue} from './places.mjs'
+if(imported)replaceCatalogue(imported)
 // Static site only (GitHub Pages): no server, so the meal model runs in the browser.
 // All tabs of one browser share the data; each tab is one person. Try it with two tabs.
 import {initial,update} from './model.mjs'

@@ -1,3 +1,4 @@
+import {imported} from './load-places.mjs'
 // Builds the browser-only demo for Cloudflare Pages: node app/build-static.mjs _site
 // Cloudflare Pages settings: build command "node --test app/app.test.mjs && node app/build-static.mjs _site",
 // output directory "_site", environment variable NODE_VERSION=22.
@@ -5,7 +6,7 @@ import {mkdirSync,readdirSync,copyFileSync,readFileSync,writeFileSync} from 'nod
 const out=process.argv[2]||'_site', app=new URL('./',import.meta.url)
 mkdirSync(out,{recursive:true})
 for(const f of readdirSync(new URL('public/',app))) copyFileSync(new URL('public/'+f,app),out+'/'+f)
-for(const f of ['model.mjs','places.mjs','local.js']) copyFileSync(new URL(f,app),out+'/'+f)
+for(const f of ['model.mjs','places.mjs','hours.mjs','local.js']) copyFileSync(new URL(f,app),out+'/'+f)
 writeFileSync(out+'/static.js','STATIC_SITE=true\n')
 const html=readFileSync(new URL('public/index.html',app),'utf8')
   .replace('<script src="ui.js">','<script src="static.js"></script>\n<script src="ui.js">')
@@ -21,3 +22,4 @@ writeFileSync(out+'/_headers',`/*
   Content-Type: text/javascript; charset=utf-8
 `)
 console.log('Built',out)
+writeFileSync(out+'/catalogue.mjs','export default '+JSON.stringify(imported))

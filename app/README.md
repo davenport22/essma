@@ -51,7 +51,7 @@ record for small local trials. It has no automated retention or backup.
 
 Covered from `docs/requirements.md`: profile and avatar builder, same-gender option,
 today or tomorrow windows, walking distance 5–20 min from your location or the city
-centre (location rounded to about 100 m and never shown), 16 Vienna cafés from
+centre (location rounded to about 100 m and never shown), 16 fallback Vienna cafés from
 OpenStreetMap with credit, three places near both people for the picker, auto mode
 picks the closest, open seats with late join, host can remove a guest, Table set
 screen with "Find each other" help (description of the other avatar, show your avatar
@@ -60,4 +60,52 @@ and removals, five points in 30 days close the account, blocking, private feedba
 install guide on first start, reminder banner and notifications while the page is open.
 
 Not yet: Google or email login (R1), Web Push in the background (R35), email (R37),
-opening hours (R15), the OpenStreetMap import for all places (R39), production hosting.
+full holiday and seasonal hours, pedestrian routing, production hosting.
+
+## Vienna venues and meal windows
+
+The server and static app share one matching engine. The client rounds coordinates
+before sending them. Reset to Stephansplatz with **Use city centre instead**.
+Each person sets a walking limit. For overlapping windows of at least 30 minutes,
+the engine keeps venues within both limits, uses the intersection of the windows
+for opening hours, then prioritises scheduled-open venues and the shortest maximum
+walk. The midpoint breaks ties. The picker sees up to three options and the
+automatic flow takes the first. Both must confirm. Open seats keep the posted time
+and are checked again at join. Walks are estimates, not pedestrian routes.
+
+The app starts with 16 examples. To enable the Austria extract on the local server
+from the repository root, run
+
+```sh
+OSM_WEEKLY=1 node app/server.mjs
+```
+
+This downloads a large file on first use (allow 2 GB of temporary space).
+While running, the server checks daily and refreshes after seven days. Only the
+server downloads regional data. No user coordinates go to Geofabrik. A failed
+download or import retains the prior catalogue. Confirmed plans retain a snapshot.
+For a one-time update before a static build run
+
+```sh
+node app/refresh.mjs
+node app/build-static.mjs _site
+```
+
+To import an existing Geofabrik file offline use
+`node app/import-osm.mjs austria-latest.osm.pbf`. The output is app/vienna.json.
+Builds without that file use the fallback cafés. Static hosting serves a snapshot
+and does not run the weekly job. The static demo shares data only within one
+browser profile. Do not enter real locations on a shared device.
+
+Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under ODbL, via [Geofabrik Austria](https://download.geofabrik.de/europe/austria.html).
+The generated venue catalogue is available under ODbL in catalogue.mjs in static
+builds. The reader targets sorted, zlib or raw PBF blocks with default offsets.
+It includes named café, restaurant and canteen nodes and closed ways within
+the Vienna bounding box. Way positions use mean vertices. Relations and
+non-public access are excluded. Check venue access before leaving.
+
+The Vienna-time parser handles 24/7, weekly day ranges, split and overnight
+intervals and days off. It rejects known closures during the meal. Missing
+hours and unsupported schedules (for example public holiday exceptions)
+are labelled **Check hours**. Never treat a schedule as a live opening guarantee.

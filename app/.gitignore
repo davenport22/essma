@@ -1,1 +1,4 @@
 *.sqlite*
+vienna.json
+vienna-*.tmp
+*.osm.pbf

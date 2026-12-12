@@ -55,6 +55,8 @@ test('Gender filter, block in both directions and cancellation',()=>{
  run('B',{action:'block',id})
  assert.equal(run('B').seats.length,0)
  run('A',{action:'cancel',id})
+ assert.throws(()=>run('B',{...post,place:2}),/within your walk/)
+ for(const name of ['A','B'])run(name,{action:'settings',walk:15})
  run('B',{...post,place:2})
  assert.equal(run('A').seats.length,0)
 })
@@ -170,4 +172,114 @@ test('Reporting a no-show gives the other person a point',()=>{
  run('B',{action:'join',id})
  run('B',{action:'feedback',id,code:1},post.end)
  assert.throws(()=>run('B',{action:'feedback',id,code:1},post.end))
+})
+
+import {windowHours} from './hours.mjs'
+import {catalogue,replaceCatalogue,places,centre} from './places.mjs'
+
+test('Vienna opening hours cover the entire meal, including overnight and split shifts',()=>{
+ const hours=windowHours(post.start,post.end) // Saturday noon in Vienna
+ assert.equal(hours('Mo-Sa 10:00-13:00; Su off'),'open')
+ assert.equal(hours('Mo-Fr 10:00-18:00'),'closed')
+ assert.equal(hours('Sa 10:00-12:30,13:00-18:00'),'closed')
+ assert.equal(hours('24/7'),'open')
+ assert.equal(hours('Sa 09:00-14:00; PH off'),'unknown')
+ assert.equal(hours(''),'unknown')
+ const midnight=Date.parse('2026-12-13T23:15:00Z')
+ assert.equal(windowHours(midnight,midnight+1800000)('Su 19:00-02:00'),'open')
+})
+
+test('Imported venues use the overlap, both walking limits, public IDs and current hours',()=>{
+ const venue=(id,hours,lon=centre.lon)=>({...centre,lon,name:'Cafe '+id,osm:'node/'+id,hours})
+ const rows=[venue(1,'Sa 12:30-13:00'),venue(2,''),venue(3,'Sa off'),venue(4,'24/7',16.39)]
+ try{
+  replaceCatalogue(rows)
+  const run=setup()
+  run('A',{action:'settings',walk:5})
+  run('B',{action:'settings',walk:20})
+  const only=run('A',{action:'read',from:post.start,to:post.end}).nearby
+  assert.deepEqual(only.map(v=>v.name),['Cafe 2'])
+  assert.throws(()=>run('A',{...post,place:102}))
+  run('A',post)
+  const {plan}=run('B',{...post,start:post.start+1800000,end:post.end+1800000})
+  assert.equal(plan.place.name,'Cafe 1')
+  assert.equal(plan.place.hours,'open')
+  assert.deepEqual(plan.options.map(v=>v.hours),['open','unknown'])
+  assert.ok(plan.place.guestWalk<=5)
+  assert.doesNotMatch(JSON.stringify(plan),/"(lat|lon|loc)":/)
+  replaceCatalogue(rows.slice().reverse())
+  run('A',{action:'yes',id:plan.id})
+  assert.equal(run('B',{action:'yes',id:plan.id}).plan.place.osm,'node/1')
+  replaceCatalogue(rows.slice(1))
+  assert.equal(run('A').plan.place.name,'Cafe 1')
+ }finally{replaceCatalogue(places)}
+})
+
+test('No pairing without a common venue and no stale seat after a closing change',()=>{
+ try{
+  const open={...centre,osm:'way/50',name:'Cafe',hours:'24/7'}
+  replaceCatalogue([open])
+  const run=setup()
+  const {id}=run('A',{...post,place:[...catalogue.keys()][0]}).plan
+  replaceCatalogue([{...open,hours:'Sa off'}])
+  assert.equal(run('B').seats.length,0)
+  assert.throws(()=>run('B',{action:'join',id}))
+  run('A',{action:'cancel',id})
+  run('A',post)
+  assert.equal(run('B',post).plan.status,'waiting')
+ }finally{replaceCatalogue(places)}
+})
+
+test('Compressed OSM PBF import resolves dense nodes, private access and closed ways',async()=>{
+ const {deflateSync}=await import('node:zlib')
+ const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os')
+ const {join}=await import('node:path')
+ const {extract}=await import('./import-osm.mjs')
+ function uint(n){
+  const bytes=[]
+  while(n>=128){bytes.push(128+n%128);n=Math.floor(n/128)}
+  return Buffer.from([...bytes,n])
+ }
+ const cat=(...parts)=>Buffer.concat(parts)
+ const field=(n,b)=>cat(uint(n*8+2),uint(b.length),b)
+ const num=(n,v)=>cat(uint(n*8),uint(v))
+ const packed=(n,list)=>field(n,cat(...list.map(uint)))
+ function block(group){
+  const strings=['','amenity','cafe','name','Cafe','opening_hours','24/7','access','private']
+  const table=cat(...strings.map(s=>field(1,Buffer.from(s))))
+  const raw=cat(field(1,table),field(2,group))
+  const blob=cat(num(2,raw.length),field(3,deflateSync(raw)))
+  const header=cat(field(1,Buffer.from('OSMData')),num(3,blob.length))
+  const length=Buffer.alloc(4)
+  length.writeUInt32BE(header.length)
+  return cat(length,header,blob)
+ }
+ const nodes=block(field(2,cat(packed(1,[2,2,2,2]),packed(8,[964000000,200,0,0]),
+   packed(9,[326000000,0,200,0]),packed(10,[1,2,3,4,5,6,0,0,0,1,2,3,4,7,8,0]))))
+ const ways=block(field(3,cat(num(1,99),packed(2,[1,3]),packed(3,[2,4]),packed(8,[2,2,2,3]))))
+ const dir=mkdtempSync(join(tmpdir(),'venues-test-'))
+ try{
+  const file=join(dir,'test.pbf')
+  writeFileSync(file,cat(nodes,ways))
+  const found=extract(file)
+  assert.deepEqual(found.map(p=>p.osm),['node/1','way/99'])
+  assert.equal(found[0].hours,'24/7')
+  assert.ok(Math.abs(found[1].lat-48.20000667)<0.000001)
+  writeFileSync(file,nodes.subarray(0,-1))
+  assert.throws(()=>extract(file),/Truncated/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Unknown schedules remain labelled, and a removed suggestion cannot be confirmed',()=>{
+ try{
+  replaceCatalogue([{...centre,osm:'node/777',name:'A'}])
+  const run=setup()
+  run('A',post)
+  const {plan}=run('B',post)
+  assert.equal(plan.place.hours,'unknown')
+  replaceCatalogue([{...centre,osm:'node/778',name:'B'}])
+  assert.throws(()=>run('A',{action:'yes',id:plan.id}),/unavailable/)
+  assert.equal(run('B').plan.options.length,0)
+ }finally{replaceCatalogue(places)}
 })
