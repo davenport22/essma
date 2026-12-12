@@ -15,7 +15,7 @@ Decided 2026-12-12. Every service below must run on a free plan. The only paid i
 | Maps | **no embedded map**; "Open in maps" link to Apple/Google Maps | free | — |
 | Push notifications | **Web Push** (VAPID) | free | iPhone only after "Add to home screen" |
 | Email (once domain exists) | **Brevo** (300/day) or **Resend** (3,000/month, 100/day) free plan; **Cloudflare Email Routing** for receiving | see left | — |
-| Drawn avatars | **on-device** face analysis in the browser (e.g. MediaPipe), then our own SVG drawing | free; the photo **never leaves the phone** | user can correct the result |
+| Avatars | **avatar builder** in the app, rendered as SVG | free; no photos stored or processed | — |
 | Error tracking / analytics | **Sentry** free plan, **Cloudflare Web Analytics** | 5,000 errors/month | — |
 | Moderation | Supabase dashboard or a small admin page on Cloudflare Pages | free | no paid AI pre-sorting |
 
@@ -75,9 +75,7 @@ A mobile-first **React + Vite PWA** on **Cloudflare Pages**, with a **Supabase F
 - Realtime updates while the app is open; push when it is closed.
 
 ### 7. Drawn avatars (R3)
-- **Recommended (free):** the photo is analysed **on the phone** in the browser (e.g. MediaPipe face landmarks plus simple colour sampling for hair and skin, glasses detection). The app renders **its own SVG drawing** from these attributes (like the mock-up), and the user can adjust it.
-- The **photo never leaves the phone**; only the attributes are stored.
-- Why not generate an image with an image model: more expensive, less consistent, harder to keep "child-like and simple", and it keeps a derivative of the real face.
+- **Decided:** no photo. The user picks the attributes in an avatar builder; the app renders **its own SVG** from them (like the mock-up). Only the attributes are stored (a few small values in `profiles`). No AI, no image storage, zero cost.
 
 ### 8. Safety, points and moderation (R23–R30)
 - `points` table with timestamp and reason. A database trigger checks "5 points within 30 days" and **disables the account** (R26).
@@ -96,6 +94,8 @@ A mobile-first **React + Vite PWA** on **Cloudflare Pages**, with a **Supabase F
 | **OpenStreetMap**, imported into our own Postgres (Geofabrik extract for Austria, updated weekly) | free, no per-call cost | none (only our database) | Fits PostGIS directly; no user data leaves our system. Opening hours less complete; needs "© OpenStreetMap contributors" attribution. Don't use the public Overpass servers for live traffic. |
 
 **Decision (zero running costs):** OpenStreetMap in our own database. Google and Foursquare need a billing account or become paid with growth.
+
+**Option still on the table: Google Nearby Search Pro inside the free allowance.** It can be kept at $0: 5,000 free calls per month ≈ 160 per day; set a **hard daily quota of 160 requests** in the Google Cloud console so calls fail instead of being billed, and **fall back to OpenStreetMap** when the quota is reached. Downsides: needs a billing account with a card; Google's terms do not allow storing place data (only the place ID), so results can't be cached long and almost every suggestion costs a call; Google attribution must be shown. Good enough for a pilot, not for growth.
 
 ## Data model (first draft)
 `profiles`, `posts`, `suggestions`, `bookings`, `messages` (only the ready-made message codes), `points`, `blocks`, `reports`, `push_subscriptions`, `places_cache`.

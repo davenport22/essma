@@ -1,6 +1,6 @@
 # Same Table: UI design
 
-Status: 2026-12-12. The clickable mock-up lives outside the repo: https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ (9 phone screens). This file describes the ideas behind it so the UI can be rebuilt from here.
+Status: 2026-12-12. The clickable mock-up lives outside the repo: https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ (10 phone screens). This file describes the ideas behind it so the UI can be rebuilt from here.
 
 ## Idea in one sentence
 One person, one place, one time nearby. When both say yes, the table is set.
@@ -30,17 +30,18 @@ One person, one place, one time nearby. When both say yes, the table is set.
 - **Touch targets:** at least 44 px; main buttons 54 px.
 - **Motion:** press feedback `scale(0.97)` in 120 ms. Only one orchestrated animation (below). All motion is skipped when the phone asks for reduced motion.
 
-## Drawn avatars
-- You upload a photo; the app turns it into a very simple drawing: face shape, hair style and colour, glasses, shirt colour.
-- Others only ever see the drawing. It is enough to spot someone in a restaurant, without showing a real photo.
+## Avatars (designed by the user, no photos)
+- No photos at all. Each user builds a simple, child-like avatar: **hair style** (short, long, bun, curly, none), **hair colour** (6), **skin tone** (6), **extras** (glasses, beard), **top colour** (6). Live preview while choosing.
+- Others only ever see the avatar. It is enough to spot someone in a restaurant ("look out for the red hair and green top").
 - The person you are waiting for is shown greyed out until they say yes.
-- Open: delete the photo right after drawing? Redraw when your look changes? Who checks the drawing matches?
+- Reachable from the Profile tab and the avatar at the top of the Today screen.
 
 ## Screens
 
 | # | Screen | Purpose | Key elements |
 |---|---|---|---|
 | 0 | Add to home screen | First start: install the PWA so notifications work | iPhone/Android switch, 3 steps each (Share → Add to Home Screen → allow notifications), "Done, open the app", "Later (no notifications)" |
+| 0b | Design your avatar | Create the avatar others will see | Live preview, hair style chips, colour swatches (44 px) for hair, skin and top, extras (glasses, beard), "Save avatar" |
 | 1 | Today | Post your free time | Today/Tomorrow switch, 4 time windows, "near you, walking" with adjustable minutes (5/10/15/20), "Who picks the place?" (I pick / Plan it for me), main button "I'm free today 13:00–14:00", bottom bar Today · Nearby · Profile |
 | 2a | Suggestion (you pick) | Choose the place for a suggested person | Avatar, name, job, topics, shared time; note why you pick; 3 places with walking time for both; "Next one" (skips left) / "Yes, let's eat" |
 | 2a′ | Waiting | After your yes, before theirs | Your avatar, dots, their greyed-out avatar; plan summary; what happens on "no"; Withdraw |
@@ -57,7 +58,7 @@ One person, one place, one time nearby. When both say yes, the table is set.
 - **Reduced motion:** shows the final card without movement.
 
 ## Still to design
-- Profile and avatar creation (upload photo → drawing)
+- Rest of the profile (name, job, topics, same-gender option)
 - Sign in (Apple / Google) and the rest of onboarding
 - Notifications ("Anna said yes", "Someone joined your table")
 - Same-gender option in the profile or when posting
