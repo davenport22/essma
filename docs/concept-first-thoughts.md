@@ -42,8 +42,13 @@ Both start the same way: you set a time window and the app uses your GPS to look
 - **Pre-planned, not a surprise:** a post can be short notice (e.g. 1 hour before), but nobody should turn up unannounced in the middle of a meal unless the host ticked "join for coffee OK".
 
 ### What you see of the other person
-- First name, one photo, what they do, 2–3 conversation topics. **No age, nothing about looks.**
+- First name, a drawn avatar (see below), what they do, 2–3 conversation topics. **No age, nothing about looks.**
 - The shared time and the place with walking time. **Never their exact location.**
+
+### Drawn avatars instead of photos (idea, shown in the mock-up)
+- You upload a photo of yourself, and the app turns it into a very simple, child-like drawing (hair, glasses, colours).
+- Others see only the drawing: enough to spot you at the restaurant, but never your real photo. Fits "not dating".
+- Open: is the photo deleted right after the drawing is made? Can you redraw it when your look changes? Who checks that the drawing matches the person?
 
 ### Not dating
 - Profile as above. Wording is "lunch" and "table", never "match" or "date".
@@ -73,6 +78,6 @@ If nobody near you has posted, the app does not just show an empty list. It enco
 - Nothing. README updated to match (PR #4).
 
 ## Handover
-- **Changed in this update:** rule for who picks the place and the order of yes/no (table above). Mock-up updated: the picker screen says why you pick, a new "Waiting for Anna" screen, and the finished-plan screen says who picked.
-- **Unresolved:** how long the other person has to answer before the picker gets the next suggestion. Assumption from earlier: "agent from our team" is a person, possibly supported by AI.
+- **Changed in this update:** idea of drawn avatars instead of photos added. Mock-up restyled (calmer look, one highlight: the "Table set" card when both say yes) and now shows drawn avatars everywhere.
+- **Unresolved:** the avatar questions above; how long the other person has to answer before the picker gets the next suggestion.
 - **Next action (owner: David and co-founder):** review the mock-up (https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ) and decide what to build first.
