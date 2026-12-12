@@ -10,7 +10,7 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 
 ## Posting free time
 - **R5** A user posts a free **time window** for **today or tomorrow** (e.g. 13:00–14:00). Any time of day is allowed.
-- **R6** The app uses the device location only to search nearby (default: up to 10 min walk). Other users never see a user's exact location.
+- **R6** The app uses the device location only to search nearby. **The walking distance is adjustable** (5 / 10 / 15 / 20 min, default 10). Other users never see a user's exact location.
 - **R7** When posting, the user chooses "I pick the place" or "Plan it for me".
 - **R8** Every meal is **one-on-one** (two people).
 
@@ -24,7 +24,7 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 - **R12** The other person then gets the finished plan (person, place, time) and says yes or no.
 - **R13** The meal is confirmed only when **both** said yes.
 - **R14** "No, next one" is limited to **3 per user per day**. A "no" counts toward the skips of the person who said it.
-- **R15** *(Open)* How long the other person has to answer before the picker gets the next suggestion.
+- **R15** The other person can answer **until 15 minutes before the meal starts** (and only while the place is open at that time). Until then nobody else is proposed for that picker. After that the suggestion expires and the picker gets the next one.
 
 ## Joining (free seats nearby)
 - **R16** Users see open posts nearby (place, time, avatar, first name, job, walking time).
@@ -47,6 +47,12 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 - **R29** Flags and reports are reviewed by an agent of the operator (a team member, possibly supported by AI), who decides on removal.
 - **R30** Wording never uses dating terms ("match", "date"); the product talks about lunch, meals and tables.
 
+## Install and notifications (PWA)
+- **R34** On first start, the app explains **how to add it to the home screen**, with separate steps for iPhone (Safari → Share → Add to Home Screen) and Android (Chrome → menu → Install app), and **why**: without it there are no notifications.
+- **R35** After installing, the app asks for permission to send notifications, explaining what they are for ("someone said yes", "someone joined your table", reminder before the meal).
+- **R36** Users who skip installing can still use the app, but see a reminder that they will miss notifications. The install guide stays reachable from the profile.
+- **R37** Email as a fallback for important notifications **once the project has its own domain**.
+
 ## Quality (non-functional)
 - **R31** Text contrast at least 4.5:1 (3:1 for large or bold text); touch targets at least 44 × 44 px.
 - **R32** Respect the phone's reduced-motion setting; the only larger animation is the "Table set" moment (under 1 s).
@@ -56,3 +62,4 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 - Business model and payments
 - Group meals (more than two people)
 - Posting further ahead than tomorrow
+- SMS notifications

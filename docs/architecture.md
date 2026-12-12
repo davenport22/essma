@@ -1,6 +1,6 @@
 # Same Table: technical architecture (proposal)
 
-Status: proposal, 2026-12-12. Not decided yet. Based on [requirements.md](requirements.md) (R-numbers below). Constraint: the app is a **PWA** (installable web app, no app store).
+Status: proposal, 2026-12-12. Not decided yet; the answers to the first open questions are below. The app itself will be built in another environment; this repo keeps the documentation. Based on [requirements.md](requirements.md) (R-numbers below). Constraint: the app is a **PWA** (installable web app, no app store).
 
 ## Recommendation in one line
 A mobile-first **React + Vite PWA** on a **Supabase backend in the EU** (Postgres with PostGIS, Auth, Realtime, Storage, Edge Functions), with **Web Push** for notifications, a **places API** for restaurants, and **drawn avatars rendered as SVG** from attributes a vision model reads from the photo.
@@ -29,7 +29,7 @@ A mobile-first **React + Vite PWA** on a **Supabase backend in the EU** (Postgre
 - **React + Vite + TypeScript**, `vite-plugin-pwa` (Workbox) for the service worker, manifest and offline shell. Tailwind for the design tokens in [ui-design.md](ui-design.md); Motion only for the "Table set" moment.
 - Mobile-native basics from the design doc (safe areas, 16 px inputs, `100dvh`, no tap flash).
 - Hosting: any static host with an EU edge (Vercel, Netlify or Cloudflare Pages).
-- **Important PWA limit on iPhone:** push notifications only work once the app is **added to the home screen** (iOS 16.4 or newer). Onboarding must ask people to install it; otherwise they never hear "Anna said yes". Fallback: email (or SMS later) for confirmations.
+- **Important PWA limit on iPhone:** push notifications only work once the app is **added to the home screen** (iOS 16.4 or newer). Onboarding must explain how to install it (R34–R36); otherwise they never hear "Anna said yes". Fallback: email once there is a domain (R37); no SMS for now.
 
 ### 2. Auth and profiles (R1–R4)
 - Supabase Auth with **Sign in with Apple** and **Google**. Contact email comes from the provider; phone optional.
@@ -80,9 +80,12 @@ A mobile-first **React + Vite PWA** on a **Supabase backend in the EU** (Postgre
 | Next.js instead of Vite | Server rendering brings little for a logged-in app; Vite keeps the PWA simpler. Next.js is fine if the team already knows it. |
 | Native apps | Better push and background location, but app-store work; the decision is PWA. Can wrap later (e.g. Capacitor) if iPhone push becomes the bottleneck. |
 
+## Decided technical questions
+1. **Places provider:** try **Google Places API (New)** first.
+2. **Notification fallback:** **email, once there is a domain.** No SMS for now.
+3. **Search radius:** **people can change it** (5 / 10 / 15 / 20 min walk).
+4. **Answer timeout:** the other person can answer **until 15 minutes before the meal starts**, and only while the place is open then. Implemented as an `expires_at` column checked by the `pg_cron` sweep.
+5. **`index.html` prototype:** will be **replaced** by the app, which is built in another environment.
+
 ## Open technical questions
-1. Places provider: Google Places (quality, cost) or Foursquare (cheaper)?
-2. Notification fallback for people who don't install the PWA: email only, or also SMS?
-3. Search radius: fixed 10 min walk, or adjustable?
-4. Answer timeout for suggestions (R15).
-5. The existing `index.html` prototype in the repo: keep as a design reference or replace with the React app?
+- Who sets up the Supabase project and Google Places API key, and under which account?

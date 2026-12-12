@@ -1,6 +1,6 @@
 # Same Table: UI design
 
-Status: 2026-12-12. The clickable mock-up lives outside the repo: https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ (8 phone screens). This file describes the ideas behind it so the UI can be rebuilt from here.
+Status: 2026-12-12. The clickable mock-up lives outside the repo: https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ (9 phone screens). This file describes the ideas behind it so the UI can be rebuilt from here.
 
 ## Idea in one sentence
 One person, one place, one time nearby. When both say yes, the table is set.
@@ -40,7 +40,8 @@ One person, one place, one time nearby. When both say yes, the table is set.
 
 | # | Screen | Purpose | Key elements |
 |---|---|---|---|
-| 1 | Today | Post your free time | Today/Tomorrow switch, 4 time windows, "near you, up to 10 min walk", "Who picks the place?" (I pick / Plan it for me), main button "I'm free today 13:00–14:00", bottom bar Today · Nearby · Profile |
+| 0 | Add to home screen | First start: install the PWA so notifications work | iPhone/Android switch, 3 steps each (Share → Add to Home Screen → allow notifications), "Done, open the app", "Later (no notifications)" |
+| 1 | Today | Post your free time | Today/Tomorrow switch, 4 time windows, "near you, walking" with adjustable minutes (5/10/15/20), "Who picks the place?" (I pick / Plan it for me), main button "I'm free today 13:00–14:00", bottom bar Today · Nearby · Profile |
 | 2a | Suggestion (you pick) | Choose the place for a suggested person | Avatar, name, job, topics, shared time; note why you pick; 3 places with walking time for both; "Next one" (skips left) / "Yes, let's eat" |
 | 2a′ | Waiting | After your yes, before theirs | Your avatar, dots, their greyed-out avatar; plan summary; what happens on "no"; Withdraw |
 | 2b | Finished plan | You only say yes or no | "Lunch with Anna at 13:00?", person, place, time; note who picked ("Anna picked and already said yes" / "we picked") |
@@ -57,6 +58,6 @@ One person, one place, one time nearby. When both say yes, the table is set.
 
 ## Still to design
 - Profile and avatar creation (upload photo → drawing)
-- Sign in (Apple / Google), first-time onboarding
+- Sign in (Apple / Google) and the rest of onboarding
 - Notifications ("Anna said yes", "Someone joined your table")
 - Same-gender option in the profile or when posting

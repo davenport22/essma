@@ -78,6 +78,6 @@ If nobody near you has posted, the app does not just show an empty list. It enco
 - Nothing. README updated to match (PR #4).
 
 ## Handover
-- **Changed in this update:** idea of drawn avatars instead of photos added. Mock-up restyled (calmer look, one highlight: the "Table set" card when both say yes) and now shows drawn avatars everywhere.
-- **Unresolved:** the avatar questions above; how long the other person has to answer before the picker gets the next suggestion.
-- **Next action (owner: David and co-founder):** review the mock-up (https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ) and decide what to build first.
+- **Changed in this update:** install guide for the PWA is a basic requirement (R34–R36); Google Places; email fallback once there is a domain; adjustable walking distance; answers allowed until 15 min before the meal; `index.html` will be replaced by the app built in another environment. Mock-up has a new install screen (iPhone/Android).
+- **Unresolved:** avatar questions (photo deletion, redraw, check); who sets up Supabase and the Google Places key.
+- **Next action (owner: David and co-founder):** start building the app in the other environment, using `docs/requirements.md`, `docs/ui-design.md` and `docs/architecture.md`.
