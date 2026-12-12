@@ -1,9 +1,13 @@
-import {imported} from './load-places.mjs'
+import {refreshIfDue} from './refresh.mjs'
 // Builds the browser-only demo for Cloudflare Pages: node app/build-static.mjs _site
 // Cloudflare Pages settings: build command "node --test app/app.test.mjs && node app/build-static.mjs _site",
 // output directory "_site", environment variable NODE_VERSION=22.
 import {mkdirSync,readdirSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs'
 const out=process.argv[2]||'_site', app=new URL('./',import.meta.url)
+// Read the snapshot only after the worker has installed the new file.
+await refreshIfDue()
+const {imported}=await import('./load-places.mjs')
+console.log(imported ? 'Vienna OSM venues: '+imported.length : 'Using fallback cafés')
 mkdirSync(out,{recursive:true})
 for(const f of readdirSync(new URL('public/',app))) copyFileSync(new URL('public/'+f,app),out+'/'+f)
 for(const f of ['model.mjs','places.mjs','hours.mjs','local.js']) copyFileSync(new URL(f,app),out+'/'+f)

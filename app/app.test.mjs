@@ -1,3 +1,4 @@
+import {deflateSync} from 'node:zlib'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
@@ -231,30 +232,12 @@ test('No pairing without a common venue and no stale seat after a closing change
 })
 
 test('Compressed OSM PBF import resolves dense nodes, private access and closed ways',async()=>{
- const {deflateSync}=await import('node:zlib')
+
  const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs')
  const {tmpdir}=await import('node:os')
  const {join}=await import('node:path')
  const {extract}=await import('./import-osm.mjs')
- function uint(n){
-  const bytes=[]
-  while(n>=128){bytes.push(128+n%128);n=Math.floor(n/128)}
-  return Buffer.from([...bytes,n])
- }
- const cat=(...parts)=>Buffer.concat(parts)
- const field=(n,b)=>cat(uint(n*8+2),uint(b.length),b)
- const num=(n,v)=>cat(uint(n*8),uint(v))
- const packed=(n,list)=>field(n,cat(...list.map(uint)))
- function block(group){
-  const strings=['','amenity','cafe','name','Cafe','opening_hours','24/7','access','private']
-  const table=cat(...strings.map(s=>field(1,Buffer.from(s))))
-  const raw=cat(field(1,table),field(2,group))
-  const blob=cat(num(2,raw.length),field(3,deflateSync(raw)))
-  const header=cat(field(1,Buffer.from('OSMData')),num(3,blob.length))
-  const length=Buffer.alloc(4)
-  length.writeUInt32BE(header.length)
-  return cat(length,header,blob)
- }
+ const {block,field,cat,packed,num}=pbfFixture()
  const nodes=block(field(2,cat(packed(1,[2,2,2,2]),packed(8,[964000000,200,0,0]),
    packed(9,[326000000,0,200,0]),packed(10,[1,2,3,4,5,6,0,0,0,1,2,3,4,7,8,0]))))
  const ways=block(field(3,cat(num(1,99),packed(2,[1,3]),packed(3,[2,4]),packed(8,[2,2,2,3]))))
@@ -282,4 +265,77 @@ test('Unknown schedules remain labelled, and a removed suggestion cannot be conf
   assert.throws(()=>run('A',{action:'yes',id:plan.id}),/unavailable/)
   assert.equal(run('B').plan.options.length,0)
  }finally{replaceCatalogue(places)}
+})
+
+function pbfFixture(){
+ function uint(n){
+  const bytes=[]
+  while(n>=128){bytes.push(128+n%128);n=Math.floor(n/128)}
+  return Buffer.from([...bytes,n])
+ }
+ const cat=(...parts)=>Buffer.concat(parts)
+ const field=(n,b)=>cat(uint(n*8+2),uint(b.length),b)
+ const num=(n,v)=>cat(uint(n*8),uint(v))
+ const packed=(n,list)=>field(n,cat(...list.map(uint)))
+ function block(group){
+  const strings=['','amenity','cafe','name','Cafe','opening_hours','24/7','access','private']
+  const table=cat(...strings.map(s=>field(1,Buffer.from(s))))
+  const raw=cat(field(1,table),field(2,group))
+  const blob=cat(num(2,raw.length),field(3,deflateSync(raw)))
+  const header=cat(field(1,Buffer.from('OSMData')),num(3,blob.length))
+  const length=Buffer.alloc(4)
+  length.writeUInt32BE(header.length)
+  return cat(length,header,blob)
+ }
+ return {block,field,cat,packed,num}
+}
+
+test('Static build imports OSM before publishing, reuses fresh data and keeps stale data on failure',async()=>{
+ const {mkdtempSync,cpSync,readFileSync,rmSync,utimesSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os')
+ const {join}=await import('node:path')
+ const {pathToFileURL}=await import('node:url')
+ const {createHash}=await import('node:crypto')
+ const {block,field,cat,packed}=pbfFixture()
+ const repeat=n=>Array(100).fill(n)
+ const bytes=block(field(2,cat(packed(1,repeat(2)),packed(8,[964000000,...repeat(0).slice(1)]),
+   packed(9,[326000000,...repeat(0).slice(1)]),packed(10,repeat([1,2,3,4,0]).flat()))))
+ const dir=mkdtempSync(join(tmpdir(),'table-build-'))
+ const original=globalThis.fetch,env=process.env.OSM_WEEKLY,output=process.argv[2]
+ const calls=[]
+ try{
+  for(const file of ['public','build-static.mjs','load-places.mjs','refresh.mjs','import-osm.mjs',
+    'model.mjs','places.mjs','hours.mjs','local.js'])
+   cpSync(new URL(file,import.meta.url),join(dir,file),{recursive:true})
+  delete process.env.OSM_WEEKLY
+  process.argv[2]=join(dir,'site')
+  const build=pathToFileURL(join(dir,'build-static.mjs'))
+  const snapshot=join(dir,'vienna.json')
+  const published=()=>readFileSync(join(dir,'site/catalogue.mjs'),'utf8')
+  globalThis.fetch=async url=>{
+   calls.push(url)
+   const checksum=createHash('md5').update(bytes).digest('hex')
+   const response=new Response(url.endsWith('.md5')?checksum:bytes)
+   return Object.defineProperty(response,'url',{value:url})
+  }
+  await import(build+'?first')
+  assert.equal(calls.length,2)
+  assert.equal(JSON.parse(published().slice('export default '.length)).length,100)
+  await import(build+'?fresh')
+  assert.equal(calls.length,2)
+  utimesSync(snapshot,0,0)
+  const before=readFileSync(snapshot,'utf8')
+  globalThis.fetch=async url=>{calls.push(url);throw Error('offline')}
+  await import(build+'?stale')
+  assert.equal(calls.length,3)
+  assert.equal(readFileSync(snapshot,'utf8'),before)
+  assert.equal(published(),'export default '+before)
+ }finally{
+  globalThis.fetch=original
+  if(env===undefined)delete process.env.OSM_WEEKLY
+  else process.env.OSM_WEEKLY=env
+  if(output===undefined)process.argv.length=2
+  else process.argv[2]=output
+  rmSync(dir,{recursive:true,force:true})
+ }
 })

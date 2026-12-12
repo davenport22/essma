@@ -44,14 +44,20 @@ export async function refresh(){
   }
 }
 
+export async function refreshIfDue(){
+  if(process.env.OSM_WEEKLY==='0')return
+  const mtime=statSync(target,{throwIfNoEntry:false})?.mtimeMs||0
+  if(Date.now()-mtime<7*86400000)return
+  try{await refresh()}
+  catch(e){console.warn('Keeping previous venues:',e.message)}
+}
+
 export function weekly(){
   let busy=false
   async function check(){
-    const mtime=statSync(target,{throwIfNoEntry:false})?.mtimeMs||0
-    if(busy || Date.now()-mtime<7*86400000)return
+    if(busy)return
     busy=true
-    try{await refresh()}
-    catch(e){console.warn('Keeping previous venues:',e.message)}
+    try{await refreshIfDue()}
     finally{busy=false}
   }
   check()
