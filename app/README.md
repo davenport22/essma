@@ -33,9 +33,10 @@ to the map service. An anonymous search returns venue information only.
 A Same Table account is required to share a seat or plan. The old demo URL redirects
 to the live site. The QR code on the start page (`app-qr.svg`) opens the app at https://same-table-90w.pages.dev/.
 
-Run `node --test app/app.test.mjs`, then `sh app/package-pages.sh` with the installed
-esbuild on PATH. Upload the resulting zip to the production Pages project.
-A GitHub push alone does not deploy. The package includes a single Worker for /api
+Deploy with `sh app/deploy-pages.sh` from the repository root (needs `brew install esbuild`
+and `wrangler login`). It refuses uncommitted changes, runs the tests, builds the package with
+`app/package-pages.sh` and uploads it to the production Pages project `same-table`. The zip it
+also builds can be uploaded in the dashboard instead. A GitHub push alone does not deploy. The package includes a single Worker for /api
 and /api/waitlist. DB is the preferred database binding. The current direct upload
 uses separate tables in WAITLIST when DB is absent. Preserve the existing database
 when redeploying. Changing DB without migrating accounts will hide previous data.
