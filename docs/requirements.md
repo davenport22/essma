@@ -3,9 +3,9 @@
 Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](concept-first-thoughts.md) and the UI in [ui-design.md](ui-design.md). IDs are stable: add new ones, don't renumber.
 
 ## Accounts and profile
-- **R1** Users must sign in with Apple or Google and give contact details (phone or email). No ID check.
+- **R1** Users must sign in with **Google or an email login link** and give contact details. **Sign in with Apple later** (paid Apple developer account). No ID check.
 - **R2** Profile: first name, drawn avatar, what you do, 2–3 conversation topics, self-declared gender. No age, no looks, no ratings.
-- **R3** Avatar: the user uploads a photo; the app creates a simple drawn avatar from it. Other users only see the drawing. *(Open: photo deletion, redraw, check.)*
+- **R3** Avatar: the user takes or chooses a photo; **the phone** turns it into a simple drawn avatar, which the user can adjust. The photo never leaves the phone. Other users only see the drawing. *(Open: redraw when looks change, who checks the drawing matches.)*
 - **R4** Same-gender option: a user can choose to be matched with or joined by people of their own (self-declared) gender only.
 
 ## Posting free time
@@ -52,6 +52,10 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 - **R35** After installing, the app asks for permission to send notifications, explaining what they are for ("someone said yes", "someone joined your table", reminder before the meal).
 - **R36** Users who skip installing can still use the app, but see a reminder that they will miss notifications. The install guide stays reachable from the profile.
 - **R37** Email as a fallback for important notifications **once the project has its own domain**.
+
+## Operations
+- **R38** Running costs are **zero except the domain**: only free plans (see [architecture.md](architecture.md)). Any paid service needs an explicit decision.
+- **R39** Restaurants come from **OpenStreetMap** data, with attribution in the app.
 
 ## Quality (non-functional)
 - **R31** Text contrast at least 4.5:1 (3:1 for large or bold text); touch targets at least 44 × 44 px.

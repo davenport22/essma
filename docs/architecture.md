@@ -2,8 +2,27 @@
 
 Status: proposal, 2026-12-12. Not decided yet; the answers to the first open questions are below. The app itself will be built in another environment; this repo keeps the documentation. Based on [requirements.md](requirements.md) (R-numbers below). Constraint: the app is a **PWA** (installable web app, no app store).
 
+## Constraint: running costs must be zero (except the domain)
+Decided 2026-12-12. Every service below must run on a free plan. The only paid item is the domain (about €10–15 per year). This changes three things compared with the first proposal: places come from **OpenStreetMap**, **Sign in with Apple waits** (it needs the paid Apple Developer Program, $99/year), and **avatars are made on the phone** instead of by a paid AI service.
+
+| Part | Free choice | Free limits that matter | Watch out |
+|---|---|---|---|
+| App hosting (PWA) | **Cloudflare Pages** | unlimited traffic, 500 builds/month | Vercel's free plan is not allowed for commercial use |
+| Database, auth, realtime, storage, functions | **Supabase Free** (EU, Frankfurt) | 500 MB database, 50,000 monthly users, 1 GB storage, 500,000 function calls, 200 live connections | project **pauses after 7 days without activity**; **no automatic backups** |
+| Backups | **GitHub Actions** nightly `pg_dump` to a private place | 2,000 minutes/month on private repos | keep dumps encrypted |
+| Sign-in | **Google** + **email login link** (Supabase Auth) | Supabase's built-in email is limited to a few mails per hour, so use our own mail sender once the domain exists | Apple sign-in later, when there is budget |
+| Places (restaurants) | **OpenStreetMap**, Austria extract from Geofabrik, imported weekly into our Postgres | free, no per-call cost | attribution "© OpenStreetMap contributors"; opening hours less complete |
+| Maps | **no embedded map**; "Open in maps" link to Apple/Google Maps | free | — |
+| Push notifications | **Web Push** (VAPID) | free | iPhone only after "Add to home screen" |
+| Email (once domain exists) | **Brevo** (300/day) or **Resend** (3,000/month, 100/day) free plan; **Cloudflare Email Routing** for receiving | see left | — |
+| Drawn avatars | **on-device** face analysis in the browser (e.g. MediaPipe), then our own SVG drawing | free; the photo **never leaves the phone** | user can correct the result |
+| Error tracking / analytics | **Sentry** free plan, **Cloudflare Web Analytics** | 5,000 errors/month | — |
+| Moderation | Supabase dashboard or a small admin page on Cloudflare Pages | free | no paid AI pre-sorting |
+
+Free plans change; check the limits again before launch and when usage grows.
+
 ## Recommendation in one line
-A mobile-first **React + Vite PWA** on a **Supabase backend in the EU** (Postgres with PostGIS, Auth, Realtime, Storage, Edge Functions), with **Web Push** for notifications, a **places API** for restaurants, and **drawn avatars rendered as SVG** from attributes a vision model reads from the photo.
+A mobile-first **React + Vite PWA** on **Cloudflare Pages**, with a **Supabase Free backend in the EU** (Postgres with PostGIS, Auth, Realtime, Edge Functions), **Web Push** for notifications, **OpenStreetMap** data in our own database for restaurants, and **drawn avatars** made on the phone.
 
 ## Why this shape
 - The hard parts are **"who is nearby and free at the same time"** (geo + time overlap) and **"first person wins the seat"** (no double booking). Both are database problems; Postgres with PostGIS does them in one query and one transaction.
@@ -28,11 +47,11 @@ A mobile-first **React + Vite PWA** on a **Supabase backend in the EU** (Postgre
 ### 1. Frontend (the PWA)
 - **React + Vite + TypeScript**, `vite-plugin-pwa` (Workbox) for the service worker, manifest and offline shell. Tailwind for the design tokens in [ui-design.md](ui-design.md); Motion only for the "Table set" moment.
 - Mobile-native basics from the design doc (safe areas, 16 px inputs, `100dvh`, no tap flash).
-- Hosting: any static host with an EU edge (Vercel, Netlify or Cloudflare Pages).
+- Hosting: **Cloudflare Pages** (free, commercial use allowed).
 - **Important PWA limit on iPhone:** push notifications only work once the app is **added to the home screen** (iOS 16.4 or newer). Onboarding must explain how to install it (R34–R36); otherwise they never hear "Anna said yes". Fallback: email once there is a domain (R37); no SMS for now.
 
 ### 2. Auth and profiles (R1–R4)
-- Supabase Auth with **Sign in with Apple** and **Google**. Contact email comes from the provider; phone optional.
+- Supabase Auth with **Google** and **email login link**. **Sign in with Apple later** (needs the paid Apple Developer Program). Contact email comes from the provider.
 - `profiles` table: first name, job, topics, self-declared gender, same-gender preference, avatar attributes. Row-level security so users only read the public fields of others.
 
 ### 3. Posting and matching (R5–R15)
@@ -56,14 +75,14 @@ A mobile-first **React + Vite PWA** on a **Supabase backend in the EU** (Postgre
 - Realtime updates while the app is open; push when it is closed.
 
 ### 7. Drawn avatars (R3)
-- **Recommended:** a vision model reads simple attributes from the uploaded photo (hair style and colour, skin tone, glasses, beard), the app renders **its own SVG drawing** from them (like the mock-up), and the user can adjust it.
-- The **photo is deleted immediately** after the attributes are read; only the attributes are stored.
+- **Recommended (free):** the photo is analysed **on the phone** in the browser (e.g. MediaPipe face landmarks plus simple colour sampling for hair and skin, glasses detection). The app renders **its own SVG drawing** from these attributes (like the mock-up), and the user can adjust it.
+- The **photo never leaves the phone**; only the attributes are stored.
 - Why not generate an image with an image model: more expensive, less consistent, harder to keep "child-like and simple", and it keeps a derivative of the real face.
 
 ### 8. Safety, points and moderation (R23–R30)
 - `points` table with timestamp and reason. A database trigger checks "5 points within 30 days" and **disables the account** (R26).
 - `blocks` table (both directions filtered in every query, R27).
-- `reports` table for post-meal feedback (R28). An **internal admin web app** (or Supabase dashboard at first) shows the moderation queue to an agent of the operator (R29); an LLM can pre-sort reports by urgency, a person decides.
+- `reports` table for post-meal feedback (R28). An **internal admin web app** (or Supabase dashboard at first) shows the moderation queue to an agent of the operator (R29); a person decides (no paid AI pre-sorting).
 
 ### 9. Data protection
 - EU region only. Minimal data: no exact location stored, no photo stored, no age.
@@ -76,7 +95,7 @@ A mobile-first **React + Vite PWA** on a **Supabase backend in the EU** (Postgre
 | **Foursquare Places API** | about 10,000 Pro calls per month (sources differ) | about $15 per 1,000 (third-party listing) | Good restaurant coverage; plan B. |
 | **OpenStreetMap**, imported into our own Postgres (Geofabrik extract for Austria, updated weekly) | free, no per-call cost | none (only our database) | Fits PostGIS directly; no user data leaves our system. Opening hours less complete; needs "© OpenStreetMap contributors" attribution. Don't use the public Overpass servers for live traffic. |
 
-**Plan:** start with Google inside the free 5,000 calls, cache results per area and hour (one call serves many suggestions in the same area). If it gets expensive, switch to OpenStreetMap in our own database; Foursquare as a middle option.
+**Decision (zero running costs):** OpenStreetMap in our own database. Google and Foursquare need a billing account or become paid with growth.
 
 ## Data model (first draft)
 `profiles`, `posts`, `suggestions`, `bookings`, `messages` (only the ready-made message codes), `points`, `blocks`, `reports`, `push_subscriptions`, `places_cache`.
@@ -90,11 +109,12 @@ A mobile-first **React + Vite PWA** on a **Supabase backend in the EU** (Postgre
 | Native apps | Better push and background location, but app-store work; the decision is PWA. Can wrap later (e.g. Capacitor) if iPhone push becomes the bottleneck. |
 
 ## Decided technical questions
-1. **Places provider:** try **Google Places API (New)** first.
+1. **Places provider:** ~~Google first~~ → **OpenStreetMap in our own database**, because operations must be free. Google stays an option only if there is budget later.
 2. **Notification fallback:** **email, once there is a domain.** No SMS for now.
 3. **Search radius:** **people can change it** (5 / 10 / 15 / 20 min walk).
 4. **Answer timeout:** the other person can answer **until 15 minutes before the meal starts**, and only while the place is open then. Implemented as an `expires_at` column checked by the `pg_cron` sweep.
 5. **`index.html` prototype:** will be **replaced** by the app, which is built in another environment.
 
 ## Open technical questions
-- Who sets up the Supabase project and Google Places API key, and under which account?
+- Who sets up the Supabase and Cloudflare accounts, and under which email?
+- How to keep the Supabase Free project from pausing in quiet weeks (a daily scheduled ping) and where to keep backups.
