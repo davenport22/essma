@@ -1,6 +1,6 @@
 # Same Table: concept, decisions and open questions
 
-Status: updated after the sixth discussion on 2026-12-12. Points under **Decided** are agreed for the first version.
+Status: updated after the seventh discussion on 2026-12-12. Points under **Decided** are agreed for the first version.
 
 ## The core idea
 
@@ -51,17 +51,18 @@ Both start the same way: you set a time window and the app uses your GPS to look
 - **Ban:** **5 points within 30 days removes the account for good.** There is no unlock. *(Replaces the earlier idea of unlocking by sending an explanation.)*
 - **Blocking works both ways:** people you blocked never see your posts, and you never see theirs.
 - **Private feedback after the meal:** after each meal you can tell us privately if the other person was weird or made you uncomfortable. This is not a rating and the other person never sees it. We use it to flag people internally.
+- **Who reviews flags and reports:** we, the operator of the app. An agent from our team looks at each flag or report and decides whether the account is removed.
 
 ## Empty map (Decided)
 If nobody near you has posted, the app does not just show an empty list. It encourages you to act: "Nobody near you yet. Be the first: post your free time." and takes you straight to posting.
 
-## Still open (small)
-1. **What happens with internal flags** from private feedback or reports: who looks at them, and when does a flag lead to a ban?
+## Still open
+- Nothing from the concept questions. Next is deciding what to build first.
 
 ## Outdated
 - Nothing. README updated to match (PR #4).
 
 ## Handover
-- **Changed in this update:** cancelling less than 30 minutes before gives a point; 5 points in 30 days is a permanent ban with no unlock (replaces unlock by explanation); blocking works both ways; private feedback after the meal to flag people internally.
-- **Unresolved:** how internal flags are reviewed and when they lead to a ban.
-- **Next action (owner: David and co-founder):** decide what to build first (for example a clickable prototype for a first user test). The mock-up does not yet show the empty-map screen or the private feedback after the meal.
+- **Changed in this update:** flags and reports are reviewed by an agent of the operator. All concept questions so far are answered. The mock-up now also shows the "nobody nearby yet" screen and private feedback after the meal.
+- **Unresolved:** whether "agent" means a person on the team or an AI agent with a person checking (assumed: someone from the team, possibly supported by AI).
+- **Next action (owner: David and co-founder):** review the updated mock-up (https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ) and decide what to build first.
