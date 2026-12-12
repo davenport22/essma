@@ -1,6 +1,6 @@
 # Same Table: concept, decisions and open questions
 
-Status: updated after the seventh discussion on 2026-12-12. Points under **Decided** are agreed for the first version.
+Status: updated after the eighth discussion on 2026-12-12. Points under **Decided** are agreed for the first version.
 
 ## The core idea
 
@@ -23,8 +23,18 @@ UI mock-up (5 phone screens, clickable, kept outside the repo): https://claude.a
 
 ### How you find someone
 Both start the same way: you set a time window and the app uses your GPS to look nearby.
-- **A. Suggest someone:** the app suggests one person whose time overlaps. **The person who posted first picks the place**; the other person sees it and only says yes or no. *(Solves "what if both pick a different place".)*
-- **B. Plan it all for me:** the app picks the person and the place. Both say yes or no.
+- **"I pick the place"** or **"Plan it for me"**: this is just each person's answer to "do I want to choose the place?"
+- **Exactly one person picks the place; the other says yes or no to a finished plan.** Who picks:
+
+  | You | The other person | Who picks |
+  |---|---|---|
+  | I pick | Plan it for me | You |
+  | Plan it for me | I pick | The other person |
+  | I pick | I pick | Whoever posted first |
+  | Plan it for me | Plan it for me | The app |
+
+- **Order:** the picker sees the person and 3 places nearby, picks one and says yes. Only then does the other person get the finished plan and say yes or no. Meanwhile the picker sees "Waiting for Anna". If the other says no, the picker gets the next suggestion, and the "no" counts toward the skips of the person who said it.
+- When the app picks (both chose "plan it for me"), both get the finished plan and both must say yes.
 - **Joining (tables nearby):** you see people near you with a free seat and tap **"Join"**. **No approval from the host**: posting an open table already counts as the yes. *(This replaces the earlier decision that the host approves every request: too much friction.)* Someone who has already started can tick "join for coffee OK".
 - **First come, first served:** a post is for one other person. The first person who joins gets the seat and the post disappears for everyone else.
 - **Host can remove the person who joined** (plans change, changed their mind), but **this gives the host a point**, so it can't be done often.
@@ -63,6 +73,6 @@ If nobody near you has posted, the app does not just show an empty list. It enco
 - Nothing. README updated to match (PR #4).
 
 ## Handover
-- **Changed in this update:** flags and reports are reviewed by an agent of the operator. All concept questions so far are answered. The mock-up now also shows the "nobody nearby yet" screen and private feedback after the meal.
-- **Unresolved:** whether "agent" means a person on the team or an AI agent with a person checking (assumed: someone from the team, possibly supported by AI).
-- **Next action (owner: David and co-founder):** review the updated mock-up (https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ) and decide what to build first.
+- **Changed in this update:** rule for who picks the place and the order of yes/no (table above). Mock-up updated: the picker screen says why you pick, a new "Waiting for Anna" screen, and the finished-plan screen says who picked.
+- **Unresolved:** how long the other person has to answer before the picker gets the next suggestion. Assumption from earlier: "agent from our team" is a person, possibly supported by AI.
+- **Next action (owner: David and co-founder):** review the mock-up (https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ) and decide what to build first.
