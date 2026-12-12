@@ -347,6 +347,18 @@ function signIn(){
   submit.disabled=false
  }
 }
+// The logo: back to the start screen from anywhere.
+function goHome(){
+ if(dlg.open)dlg.close()
+ page='home'
+ render()
+ scrollTo(0,0)
+}
+// Large QR code, easy to scan from another phone.
+function showQR(){
+ modal('Scan to open Same Table',`<img class="qr-large" src="app-qr.svg" alt="QR code that opens Same Table">
+ <p>Point a phone camera at the code. It opens <b>same-table-90w.pages.dev</b>.</p>`)
+}
 function profile(){page='profile';render()}
 function home(){page='home';render()}
 function myTable(){page='plan';render()}

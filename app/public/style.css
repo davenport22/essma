@@ -206,7 +206,10 @@ footer a{color:inherit}
 .cafe{overflow-wrap:anywhere}
 .cafe small{flex:0 0 42%;line-height:1.35}
 
-.share{display:flex;align-items:center;justify-content:center;gap:16px;width:min(94%,540px);margin:18px auto;padding:10px 18px;background:#e6efe7;color:#204e3d;border-radius:20px;text-decoration:none}
+.share{display:flex;align-items:center;justify-content:center;gap:16px;width:min(94%,540px);margin:18px auto;padding:10px 18px;background:#e6efe7;color:#204e3d;border:0;border-radius:20px;font-weight:400;text-align:left;cursor:zoom-in}
+.share:hover{background:#dce8dd}
+.qr-large{display:block;width:min(340px,78vw);height:auto;margin:0 auto;padding:12px;background:white;border-radius:16px}
+a.brand{text-decoration:none}
 .share img{border-radius:8px;flex:none}
 .share strong{font-size:1.15rem}
 .share:hover strong{text-decoration:underline}
