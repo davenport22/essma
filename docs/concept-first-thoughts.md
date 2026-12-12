@@ -55,9 +55,9 @@ Both start the same way: you set a time window and the app uses your GPS to look
 5. **Reference:** look at the Too Good To Go app together (David to show), as a model for the feel and flow.
 
 ## Outdated
-- The README still describes dinner and a single browse flow. Update it next.
+- Nothing. README updated to match (PR #4).
 
 ## Handover
 - **Changed in this update:** decided profile, same-gender option, ready-made messages only, safety and no-show points, no launch area, the poster picks the place, limit of 2–3 "no"s per day, today or tomorrow, and joining without host approval (replaces the earlier approval rule).
 - **Unresolved:** the five points under "Still open".
-- **Next action:** Claude updates the README and the mock-up to these decisions (mock-up stays outside the repo). David shows Too Good To Go as a reference.
+- **Next action:** README and mock-up are updated to these decisions. David and co-founder decide the five open points; David shows Too Good To Go as a reference.
