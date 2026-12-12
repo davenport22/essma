@@ -77,6 +77,8 @@ If nobody near you has posted, the app does not just show an empty list. It enco
 - Nothing. README updated to match (PR #4).
 
 ## Handover
-- **Changed in this update:** zero-cost operations approved. Avatars are designed by the user in an avatar builder, no photos at all (R3). Mock-up has the avatar builder (screen 0b), reachable from the Profile tab. Google Nearby Search Pro documented as an option inside the free allowance with a hard quota and OpenStreetMap fallback.
-- **Unresolved:** OpenStreetMap only, or Google Nearby Search Pro with a hard quota first? Who sets up the Supabase and Cloudflare accounts.
-- **Next action (owner: David and co-founder):** decide the places question, then start building in the other environment from the docs.
+- **Changed in this update (2026-12-12):** the co-founder's local pilot (`app/`, branch feat/meal-planner) was checked against `docs/requirements.md` and extended, keeping its design. Fixed: a new person could not sign up while a seat was open. Added: walking distance and location, 16 Vienna places from OpenStreetMap with credit, three places near both people, host removes a guest, hidden points and the 5-in-30-days lock, operator review script, install guide and notifications while the page is open, and a bigger "Find each other" help on the Table set screen. 12 tests pass. See `app/README.md`.
+- **Online:** `.github/workflows/pages.yml` publishes a browser-only demo to GitHub Pages from main (data stays in one browser; two tabs = two people).
+- **Blocker:** GitHub Pages must be switched on by a repository admin (Settings → Pages → Source: GitHub Actions). The repository is private, so Pages needs a paid GitHub plan or a public repository.
+- **Unresolved:** OpenStreetMap only, or Google Nearby Search Pro with a hard quota first? Who sets up the Supabase and Cloudflare accounts. Whether the pilot is rebuilt on the planned stack (React, Supabase, Cloudflare) or extended. Login (R1), background push (R35) and opening hours (R15) are still missing.
+- **Next action (owner: repository owner):** switch on GitHub Pages, then David and co-founder test the demo with two tabs and decide the stack question.
