@@ -351,7 +351,6 @@ function profile(){page='profile';render()}
 function home(){page='home';render()}
 function myTable(){page='plan';render()}
 function render(){
- $('#waitlist').hidden=!state.signedOut
  showLabel()
  $('nav').hidden=!state.me
  if(state.signedOut)return signIn()

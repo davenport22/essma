@@ -37,9 +37,10 @@ Deploy with `sh app/deploy-pages.sh` from the repository root (needs `brew insta
 and `wrangler login`). It refuses uncommitted changes, runs the tests, builds the package with
 `app/package-pages.sh` and uploads it to the production Pages project `same-table`. The zip it
 also builds can be uploaded in the dashboard instead. A GitHub push alone does not deploy. The package includes a single Worker for /api
-and /api/waitlist. DB is the preferred database binding. The current direct upload
-uses separate tables in WAITLIST when DB is absent. Preserve the existing database
-when redeploying. Changing DB without migrating accounts will hide previous data.
+and /api/google. DB is the preferred database binding. The production project binds the D1
+database `same-table-waitlist` as WAITLIST (named after the retired waiting list), used when DB
+is absent. Preserve the existing database when redeploying. Changing DB without migrating
+accounts will hide previous data.
 
 ## Alternative Pages setup with Git integration
 

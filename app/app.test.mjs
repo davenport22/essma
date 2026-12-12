@@ -740,27 +740,6 @@ test('Concurrent GPS and centre lookups both finish without a default location',
  assert.equal(mapStatus(s,loc,now),'unavailable')
  assert.equal(mapStatus(s,centre,now),'loading')
 })
-test('Vienna waitlist accepts a signup once, rejects invalid addresses and returns a real storage status',async()=>{
- const {onRequest}=await import('../functions/api/waitlist.js')
- const {DatabaseSync}=await import('node:sqlite')
- const db=new DatabaseSync(':memory:')
- const env={WAITLIST:{prepare(sql){
-  const stmt=db.prepare(sql)
-  const bind=(...args)=>({run:()=>{stmt.run(...args);return {success:true}}})
-  return {...bind(),bind}
- }}}
- const submit=(email,bindings=env)=>{
-  const body=JSON.stringify({email})
-  return onRequest({request:new Request('https://example.org/api/waitlist',{method:'POST',
-   headers:{Origin:'https://example.org','Content-Type':'application/json','Content-Length':String(body.length)},body}),env:bindings})
- }
- assert.equal((await submit('broken')).status,400)
- assert.equal((await submit('a@example.org',{})).status,503)
- for(const email of ['A@example.org','a@example.org'])assert.equal((await submit(email)).status,200)
- assert.equal(db.prepare('SELECT count(*) AS n FROM waitlist').get().n,1)
- db.close()
-})
-
 test('Live API ignores fixtures, asks for coordinates, and shares only real venue seats across sessions',async()=>{
  const {DatabaseSync}=await import('node:sqlite')
  const {handleApi,store,sqliteDb}=await import('./api.mjs')

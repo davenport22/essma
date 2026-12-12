@@ -20,7 +20,8 @@ if(demo) {
     .replace('Vienna · Local','Vienna · Demo')
 } else {
   html=html.replace('Vienna · Local','Vienna · Live')
-  writeFileSync(out+'/_redirects','/demo / 302\n/demo/ / 302\n/demo/* / 302\n')
+  // Old links to the demo and the retired waiting list open the app.
+  writeFileSync(out+'/_redirects','/demo / 302\n/demo/ / 302\n/demo/* / 302\n/waitlist / 302\n/waitlist.html / 302\n')
 }
 writeFileSync(out+'/index.html',html)
 // Cloudflare Pages reads _headers: same protections as the local server.
