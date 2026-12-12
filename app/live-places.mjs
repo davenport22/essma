@@ -35,26 +35,61 @@ export function parse(json) {
 }
 
 // Fetch the area; try the next public instance if one is busy. Failure returns null.
+const agent={'User-Agent':'SameTable/0.1 (meal pilot; github.com/JustaRsearchGuy/same-table)'}
 export async function fetchArea(tiles,get=fetch) {
   for(const url of endpoints) {
     try {
       const res=await get(url,{method:'POST',body:new URLSearchParams({data:query(tiles)}),
-        signal:AbortSignal.timeout(15000)})
+        headers:agent,signal:AbortSignal.timeout(10000)})
       if(res.ok) return parse(await res.json())
     } catch {}
   }
   return null
 }
-// A request already on its way is shared; after a failure the area waits 10 minutes.
-let pending=null, failedAt=0
-export async function fetchMissing(s,loc,get=fetch,now=Date.now()) {
+// Fallback when Overpass is busy: OpenStreetMap's Nominatim search, cafés and restaurants
+// in the 20-minute box around the person (two small requests, one after the other as its
+// usage policy asks). Only the box is sent. These do not count as complete tiles, so
+// Overpass is tried again later.
+export const nominatim='https://nominatim.openstreetmap.org/search'
+export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>setTimeout(r,ms))) {
+  const box=[lon-.018,lat+.012,lon+.018,lat-.012].map(v=>v.toFixed(4)).join(',')
+  const rows=[]
+  for(const amenity of ['cafe','restaurant']) {
+    if(rows.length) await pause(1100)
+    try {
+      const res=await get(`${nominatim}?format=jsonv2&amenity=${amenity}&viewbox=${box}&bounded=1&limit=40&extratags=1`,
+        {headers:agent,signal:AbortSignal.timeout(10000)})
+      if(!res.ok) continue
+      for(const x of await res.json()) {
+        if(!['node','way'].includes(x.osm_type) || !x.name) continue
+        const hours=x.extratags?.opening_hours
+        rows.push({name:String(x.name).trim().slice(0,80),lat:Number(x.lat),lon:Number(x.lon),osm:x.osm_type+'/'+x.osm_id,
+          kind:x.type,...(hours?{hours:String(hours).slice(0,200)}:{})})
+      }
+    } catch {}
+  }
+  return rows.filter(p=>Number.isFinite(p.lat) && Number.isFinite(p.lon))
+}
+// Searches run one at a time (shared if the same area is asked twice). A failed area waits
+// 2 minutes; other areas are not held up. Fallback results count as tiles for one day only.
+let queue=Promise.resolve()
+const running=new Map(), failed=new Map()
+export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause) {
   const tiles=missingTiles(s,loc,now)
-  if(!tiles.length || now-failedAt<600000) return []
-  if(pending) { await pending; return [] }
-  pending=fetchArea(tiles,get).finally(()=>{pending=null})
-  const rows=await pending
-  if(!rows) { failedAt=now; return [] }
-  return tiles.map(tile=>({tile,rows:rows.filter(p=>tileOf(p)===tile)}))
+  const area=tileOf(loc)
+  if(!tiles.length || now-(failed.get(area)||0)<120000) return []
+  const key=tiles.join()
+  if(running.has(key)) return running.get(key)
+  const job=queue.then(async()=>{
+    const rows=await fetchArea(tiles,get)
+    if(rows) return tiles.map(tile=>({tile,rows:rows.filter(p=>tileOf(p)===tile)}))
+    failed.set(area,now)
+    const near=await fetchNearby(loc,get,pause)
+    return near.length ? tilesFor(loc).map(tile=>({tile,partial:true,rows:near.filter(p=>tileOf(p)===tile)})) : []
+  }).finally(()=>running.delete(key))
+  running.set(key,job)
+  queue=job.catch(()=>{})
+  return job
 }
 // Where to look for someone: a new location they just shared, their saved one, or the centre.
 export function lookFor(s,id,body,centre) {

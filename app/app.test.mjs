@@ -119,7 +119,10 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  assert.match(main.innerHTML,/Join →/)
  assert.match(querySelector('#preview').innerHTML,/<svg/)
  ctx.snapshot=run('B',{action:'join',id})
- runInNewContext('state=snapshot;render()',ctx)
+ runInNewContext('state=snapshot;page="home";render()',ctx)
+ assert.match(main.innerHTML,/Go to my table/)
+ assert.doesNotMatch(main.innerHTML,/Join →/)
+ runInNewContext('page="plan";render()',ctx)
  assert.match(main.innerHTML,/Table set/)
  assert.match(main.innerHTML,/Look for A</)
  assert.match(main.innerHTML,/Show my avatar/)
@@ -398,15 +401,15 @@ test('Live places: one Overpass request per area, coarse tiles only, shared by e
  assert.equal(seat.place.name,'Test Beisl')
  assert.equal(parse({elements:[{type:'node',id:1,lat:1,lon:1,tags:{amenity:'cafe'}}]}).length,0)
 })
-test('Live places: a failed Overpass request keeps the known places and waits',async()=>{
+test('Live places: when Overpass and Nominatim fail, known places stay and we wait',async()=>{
  const {fetchMissing}=await import('./live-places.mjs')
  let calls=0
  const down=async()=>{calls++;return {ok:false}}
- const s=initial(), far={lat:48.30,lon:16.50}
- assert.deepEqual(await fetchMissing(s,far,down,now),[])
- assert.equal(calls,2)
- assert.deepEqual(await fetchMissing(s,far,down,now+60000),[])
- assert.equal(calls,2)
+ const s=initial(), far={lat:48.30,lon:16.50}, quick=async()=>{}
+ assert.deepEqual(await fetchMissing(s,far,down,now,quick),[])
+ assert.equal(calls,4)
+ assert.deepEqual(await fetchMissing(s,far,down,now+60000,quick),[])
+ assert.equal(calls,4)
 })
 test('Team review needs the key, lists reports and points, and closes an account',async()=>{
  const {DatabaseSync}=await import('node:sqlite')
@@ -431,4 +434,27 @@ test('Team review needs the key, lists reports and points, and closes an account
  const after=(await call({action:'review-close',key:reviewKey,id:people[0].id},undefined,post.end)).body
  assert.equal(after.people[0].closed.why,'operator')
  assert.equal((await call({action:'read'},b,post.end)).body.closed,true)
+})
+
+test('Live places: Nominatim fills in when Overpass is busy, without marking tiles complete',async()=>{
+ const {fetchMissing,nominatim}=await import('./live-places.mjs')
+ const {learnPlaces}=await import('./model.mjs')
+ const urls=[]
+ const get=async url=>{
+  urls.push(url)
+  if(!url.startsWith(nominatim))return {ok:false}
+  const cafe=url.includes('amenity=cafe')
+  return {ok:true,json:async()=>[{osm_type:'node',osm_id:cafe?501:502,lat:'48.1501',lon:'16.2501',name:cafe?'Ecke Café':'Ecke Wirt',type:cafe?'cafe':'restaurant',
+   extratags:cafe?{opening_hours:'Mo-Su 07:00-22:00'}:null}]}
+ }
+ const s=initial(), here={lat:48.15,lon:16.25}
+ const found=await fetchMissing(s,here,get,now,async()=>{})
+ assert.equal(urls.filter(u=>u.startsWith(nominatim)).length,2)
+ assert.ok(!urls.some(u=>u.includes('48.15,')||u.includes('16.25,')))
+ learnPlaces(s,found,now)
+ assert.equal(Object.keys(s.venues).length,2)
+ // fallback tiles are searched again after a day, not a week
+ const {missingTiles}=await import('./live-places.mjs')
+ assert.equal(missingTiles(s,here,now+3600000).length,0)
+ assert.ok(missingTiles(s,here,now+25*3600000).length>0)
 })

@@ -24,7 +24,7 @@ writeFileSync(out+'/index.html',html)
 writeFileSync(out+'/_headers',`/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; connect-src 'self'${demo?' https://overpass-api.de https://overpass.private.coffee':''}; style-src 'self' 'unsafe-inline'; script-src 'self'; script-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'
+  Content-Security-Policy: default-src 'self'; connect-src 'self'${demo?' https://overpass-api.de https://overpass.private.coffee https://nominatim.openstreetmap.org':''}; style-src 'self' 'unsafe-inline'; script-src 'self'; script-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'
 /*.mjs
   Content-Type: text/javascript; charset=utf-8
 `)

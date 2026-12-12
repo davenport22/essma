@@ -24,8 +24,9 @@ function profile({name,job,topics,gender,look}) {
 // person and every restart sees the same venues with the same IDs.
 export function learnPlaces(s,found,now=Date.now()) {
   s.venues??={}; s.tiles??={}
-  for(const {tile,rows} of found) {
-    s.tiles[tile]=now
+  for(const {tile,rows,partial} of found) {
+    // A partial (fallback) tile is searched again after a day instead of a week.
+    if(tile) s.tiles[tile]=partial ? now-6*24*3600000 : now
     for(const p of rows) {
       try { s.venues[venueId(p)]={name:p.name,lat:p.lat,lon:p.lon,osm:p.osm,...(p.hours?{hours:p.hours}:{})} } catch {}
     }
@@ -250,7 +251,7 @@ export function update(s,id,q,now=Date.now()) {
       person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look,
         sameGender:person.gender===me.gender},
       options:x.options?.filter(i=>available(i,start,end,me,person)).map(i=>spot(i,start,end,person)),removable:x.host===id && !x.sources && !!x.guest,
-      pick:x.picker===id,ready:!x.picker || x.picker===id || !!x.yes?.length,
+      pick:x.picker===id,wantsPick:!!x.pick,ready:!x.picker || x.picker===id || !!x.yes?.length,
       accepted:x.yes?.includes(id),messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
   }
   const past=meals.findLast(x=>x.status==='done' && includes(x,id) &&
@@ -259,7 +260,9 @@ export function update(s,id,q,now=Date.now()) {
   const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=24*60*minute?q.to:from+60*minute
   const {closed,loc,...profileData}=me
   return {me:{...profileData,walk:reach(me),located:!!loc},plan:view(current()),past:view(past),
-    nearby:current()?[]:nearby(from,to,me).slice(0,12).map(i=>spot(i,from,to)),
+    // While searching, the cafés for the search window (to switch to an open seat); else for the chosen time.
+    nearby:(cur=>!cur?nearby(from,to,me).slice(0,12).map(i=>spot(i,from,to)):
+      cur.status==='waiting'?nearby(cur.start,cur.end,me).slice(0,12).map(i=>spot(i,cur.start,cur.end)):[])(current()),
     window:[from,to],
     seats:meals.filter(visible).sort((a,b)=>a.start-b.start).map(view)}
 }
