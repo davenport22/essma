@@ -21,6 +21,15 @@ Decided 2026-12-12. Every service below must run on a free plan. The only paid i
 
 Free plans change; check the limits again before launch and when usage grows.
 
+## Update 2026-12-12: pilot runs on Cloudflare only
+
+Decided: the pilot uses **Cloudflare Pages + Pages Functions + D1** (Cloudflare's free SQLite
+database) instead of Supabase, with **username and password** sign-in (no email, no reset).
+One provider, free plan, and it fits the pilot code in `app/` (plain JavaScript, SQLite).
+Places load live from OpenStreetMap around each user; no weekly map download.
+Supabase stays the option for later if we need realtime, Google sign-in or push from the database.
+Setup steps: `app/README.md` → Online.
+
 ## Recommendation in one line
 A mobile-first **React + Vite PWA** on **Cloudflare Pages**, with a **Supabase Free backend in the EU** (Postgres with PostGIS, Auth, Realtime, Edge Functions), **Web Push** for notifications, **OpenStreetMap** data in our own database for restaurants, and **drawn avatars** made on the phone.
 

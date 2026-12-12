@@ -8,7 +8,7 @@ let start=startDefault,end=start+3600000
 if(date(start)!==date(end)){start+=43200000;end=start+3600000}
 let same=false
 const main=$('main')
-const label=globalThis.STATIC_SITE?'Vienna · Demo':'Vienna · Local pilot'
+const label=globalThis.STATIC_SITE?'Vienna · Demo':globalThis.location?.hostname==='127.0.0.1'?'Vienna · Local pilot':'Vienna · Pilot'
 const store=typeof localStorage==='object'?localStorage:{getItem(){},setItem(){}}
 const installed=typeof matchMedia==='function' && matchMedia('(display-mode: standalone)').matches || !!globalThis.navigator?.standalone
 const canNotify=()=>typeof Notification==='function'
@@ -50,6 +50,7 @@ async function call(body){
  if(globalThis.STATIC_SITE)throw Error('Loading…')
  const response=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  const next=await response.json()
+ if(next.signedOut && !response.ok){state={me:null,signedOut:true};render()}
  if(!response.ok)throw Error(next.error)
  return next
 }
@@ -77,12 +78,27 @@ function saveAvatar(){
  if(state.me)request('profile',{...state.me,look:looks[3]})
  else {dlg.close();$('#avatar').innerHTML=face(looks[3])}
 }
+// Username and password only. No email yet, so a forgotten password cannot be reset.
+let joining=true
+function signIn(){
+ main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Meet one person for a meal in Vienna.</p></div>
+ <form class="stack panel narrow"><div class="split days"><button type="button" aria-pressed="${joining}" onclick="joining=true;render()">Create account</button><button type="button" aria-pressed="${!joining}" onclick="joining=false;render()">Sign in</button></div>
+ <label>Username<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9._\-]+" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+ <label>Password<input name="password" type="password" required minlength="8" maxlength="200" autocomplete="${joining?'new-password':'current-password'}"></label>
+ <small>${joining?'At least 8 characters. We can’t reset passwords yet: if you forget yours, create a new account. Your password manager can remember it.':'Forgot your password? We can’t reset it yet. Create a new account instead.'}</small>
+ <button class="primary">${joining?'Create account →':'Sign in →'}</button></form>`
+ $('form').onsubmit=e=>{
+  e.preventDefault()
+  request(joining?'register':'login',Object.fromEntries(new FormData(e.target)))
+ }
+}
 function profile(){page='profile';render()}
 function home(){page='home';render()}
 function myTable(){page='plan';render()}
 function render(){
  $('header small').textContent=label
  $('nav').hidden=!state.me
+ if(state.signedOut)return signIn()
  if(state.closed){
   main.innerHTML=`<div class="panel narrow stack"><h2>This account has been closed</h2><p>It received too many reports or late cancellations. Accounts are not reopened.</p></div>`
   return
@@ -96,8 +112,8 @@ function render(){
   <form class="stack panel narrow"><div class="person"><div id="avatar">${face(looks[3])}</div><button type="button" onclick="editFace()">Design your avatar</button></div>
   ${[['name','First name','Alex'],['job','What you do','Designer'],['topics','Conversation topics','Films, hiking, coffee']].map(([key,title,hint])=>`<label>${title}<input required maxlength="${key==='name'?24:80}" placeholder="${hint}" name="${key}" value="${escapeText(p[key]||'')}"></label>`).join('')}
   <label>Gender for meal preferences<select name="gender" required><option value="">Choose one</option>${['Woman','Man','Nonbinary'].map(g=>`<option ${g===p.gender?'selected':''}>${g}</option>`).join('')}</select></label>
-  <small>Use sample details. ${globalThis.STATIC_SITE?'Demo: data stays in this browser. Open a second tab to be a second person.':'This local profile belongs to this browser.'}</small>
-  <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" onclick="installHelp()">Install guide</button>':''}</form>`
+  ${globalThis.STATIC_SITE?'<small>Demo: data stays in this browser. Open a second tab to be a second person.</small>':''}
+  <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" onclick="installHelp()">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" onclick="if(confirm(\'Sign out? You need your password to sign in again.\'))request(\'logout\')">Sign out</button>'}</form>`
   $('form').onsubmit=e=>{
    e.preventDefault()
    page='home'
@@ -202,13 +218,15 @@ function planView(x){
   main.innerHTML=`<div class="panel narrow stack"><h2>${titles[x.status]}</h2>${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`
   return
  }
- const map='https://www.openstreetmap.org/'+x.place.osm
+ // Walking directions in Google Maps (app or web) by the place's name; OpenStreetMap as an alternative.
+ const map=`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.place.name+', Wien')}&travelmode=walking`
  main.innerHTML=`<div class="narrow stack">${banner()}<div class="ticket arrive"><h2>Table set</h2>
  <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">SET</div><div class="avatar">${face(x.person.look)}</div></div>
  <p>You and ${escapeText(x.person.name)}</p>${place(x)}</div>
  <div class="panel stack"><h2>Find each other</h2>
  <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small></div></div>
- <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Open in maps</a><button onclick="showMe()">Show my avatar</button></div>
+ <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button onclick="showMe()">Show my avatar</button></div>
+ <small>Opens Google Maps. <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/${x.place.osm}">Also on OpenStreetMap</a>.</small>
  <h3>Quick messages</h3>${x.messages.map(t=>`<p><b>${t.mine?'You':escapeText(x.person.name)}</b> · ${messages[t.code]}${t.at?` <small>${clock(t.at)}</small>`:''}</p>`).join('')||'<small>No messages yet. Tap one when you arrive.</small>'}
  <div class="split">${messages.map((t,i)=>`<button onclick="act('message','${x.id}',{code:${i}})">${t}</button>`).join('')}</div>
  ${actions}</div></div>`

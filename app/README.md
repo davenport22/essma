@@ -22,19 +22,37 @@ Run the tests from the root with `node --test app/app.test.mjs`.
 The client smoke test uses a small DOM stub. The SQLite test uses an in-memory
 database and invokes the HTTP handler without opening a network socket.
 
-## Online demo (Cloudflare Pages)
+## Online (Cloudflare Pages + D1)
 
-Cloudflare Pages builds the browser-only demo from main on every push (free plan).
-There is no server online: the same `model.mjs` runs in the browser and keeps its data in
-`localStorage`. All tabs of one browser share it, and each tab is one person, so open two
-tabs to try joining or matching. Different phones do not see each other; that needs the
-Supabase backend from `docs/architecture.md`.
+Online the app runs on Cloudflare's free plan: Pages serves the site, a Pages Function
+(`functions/api.js`) runs the same API as the local server (`app/api.mjs`), and a **D1**
+database (Cloudflare's SQLite) keeps accounts, sessions and the shared state. Different
+phones see each other. Writes use a version check, so two people can never get the same seat.
 
-One-time setup in the Cloudflare dashboard: Workers & Pages → Create → Pages →
-Connect to Git → this repository, production branch `main`, framework preset None,
-build command `node --test app/app.test.mjs && node app/build-static.mjs _site`,
-build output directory `_site`. `.node-version` pins Node 22. A failing test stops the deploy.
-Try the build locally with `node app/build-static.mjs _site` and any static file server.
+One-time setup in the Cloudflare dashboard:
+1. Storage & Databases → D1 → Create database, name `same-table`.
+2. Workers & Pages → Create → Pages → Connect to Git → this repository, production branch
+   `main`, framework preset None, build command
+   `node --test app/app.test.mjs && node app/build-static.mjs _site`, build output `_site`.
+3. The Pages project → Settings → Bindings → Add → D1 database: variable name `DB`,
+   database `same-table`. Then redeploy (Deployments → Retry deployment).
+The tables are created on the first request. `.node-version` pins Node 22; a failing test
+stops the deploy. No map download happens during the build.
+
+Free-plan limits to watch: 100,000 function requests a day (the open app asks every
+3 seconds, so roughly 80 hours of app use a day), D1 5 million rows read and 100,000
+written a day. Optional variables: `PASSWORD_ITERATIONS` (default 100000; lower it only if
+sign-up fails with a CPU limit error) and `LIVE_PLACES=0`.
+
+A browser-only demo without a database is still possible: `node app/build-static.mjs out --demo`
+(data stays in one browser; two tabs = two people).
+
+## Accounts
+
+Username and password only (no email yet). Passwords are stored as PBKDF2-SHA256 hashes with
+a random salt; a session cookie lasts 180 days. Ten wrong passwords lock sign-in for 15 minutes.
+A forgotten password cannot be reset: the person creates a new account. Known gap: someone
+whose account was closed (R26) can sign up again under a new name.
 
 ## Live places
 
@@ -53,8 +71,8 @@ without network. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
 
 ## Scope
 
-Loopback only. Keep the server private and use sample data. A browser cookie
-identifies a profile for 30 days. Clearing it loses access. The server stores
+Loopback only. Keep the server private and use sample data. Sign in with a username and
+password (see Accounts). The server stores
 the local pilot state in meals.sqlite in the app directory. Set DB to a
 separate file or :memory: to change this. The whole state is one transactional
 record for small local trials. It has no automated retention or backup.

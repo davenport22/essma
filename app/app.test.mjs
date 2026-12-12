@@ -85,7 +85,10 @@ test('SQLite request handler gives one seat to only one concurrent guest',async(
   }
  }
  const [a,b,c]=[browser(),browser(),browser()]
- for(const client of [a,b,c])await client(profile)
+ assert.deepEqual(await a({action:'read'}),{me:null,signedOut:true})
+ assert.equal((await a(profile)).signedOut,true)
+ let n=0
+ for(const client of [a,b,c]){await client({action:'register',username:'guest'+(n++),password:'long enough'});await client(profile)}
  const start=Date.parse(new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'})+'T12:00Z')+86400000
  const {plan}=await a({...post,start,end:start+3600000,place:5})
  const join={action:'join',id:plan.id}
@@ -291,54 +294,81 @@ function pbfFixture(){
  return {block,field,cat,packed,num}
 }
 
-test('Static build imports OSM before publishing, reuses fresh data and keeps stale data on failure',async()=>{
- const {mkdtempSync,cpSync,readFileSync,rmSync,utimesSync}=await import('node:fs')
+test('Build makes the API site and the browser demo without any map download',async()=>{
+ const {mkdtempSync,readFileSync,existsSync,rmSync}=await import('node:fs')
  const {tmpdir}=await import('node:os')
  const {join}=await import('node:path')
- const {pathToFileURL}=await import('node:url')
- const {createHash}=await import('node:crypto')
- const {block,field,cat,packed}=pbfFixture()
- const repeat=n=>Array(100).fill(n)
- const bytes=block(field(2,cat(packed(1,repeat(2)),packed(8,[964000000,...repeat(0).slice(1)]),
-   packed(9,[326000000,...repeat(0).slice(1)]),packed(10,repeat([1,2,3,4,0]).flat()))))
+ const {execFileSync}=await import('node:child_process')
  const dir=mkdtempSync(join(tmpdir(),'table-build-'))
- const original=globalThis.fetch,env=process.env.OSM_WEEKLY,output=process.argv[2]
- const calls=[]
  try{
-  for(const file of ['public','build-static.mjs','load-places.mjs','refresh.mjs','import-osm.mjs',
-    'model.mjs','places.mjs','hours.mjs','live-places.mjs','local.js'])
-   cpSync(new URL(file,import.meta.url),join(dir,file),{recursive:true})
-  delete process.env.OSM_WEEKLY
-  process.argv[2]=join(dir,'site')
-  const build=pathToFileURL(join(dir,'build-static.mjs'))
-  const snapshot=join(dir,'vienna.json')
-  const published=()=>readFileSync(join(dir,'site/catalogue.mjs'),'utf8')
-  globalThis.fetch=async url=>{
-   calls.push(url)
-   const checksum=createHash('md5').update(bytes).digest('hex')
-   const response=new Response(url.endsWith('.md5')?checksum:bytes)
-   return Object.defineProperty(response,'url',{value:url})
+  const script=new URL('./build-static.mjs',import.meta.url).pathname
+  execFileSync(process.execPath,[script,join(dir,'api')],{env:{...process.env,HTTPS_PROXY:'http://0.0.0.0:9'}})
+  execFileSync(process.execPath,[script,join(dir,'demo'),'--demo'],{env:{...process.env,HTTPS_PROXY:'http://0.0.0.0:9'}})
+  assert.ok(!readFileSync(join(dir,'api/index.html'),'utf8').includes('local.js'))
+  assert.ok(!existsSync(join(dir,'api/model.mjs')))
+  assert.ok(readFileSync(join(dir,'demo/index.html'),'utf8').includes('local.js'))
+  assert.ok(existsSync(join(dir,'demo/live-places.mjs')))
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+test('Accounts: username and password, no reset, lockout after ten wrong tries',async()=>{
+ const {DatabaseSync}=await import('node:sqlite')
+ const {handleApi,store,sqliteDb}=await import('./api.mjs')
+ const st=store(sqliteDb(new DatabaseSync(':memory:')))
+ await st.init()
+ const call=(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,live:false,iterations:1000})
+ assert.equal((await call({action:'register',username:'a',password:'long enough'})).status,400)
+ assert.equal((await call({action:'register',username:'alex',password:'short'})).status,400)
+ const made=await call({action:'register',username:'Alex',password:'long enough'})
+ assert.equal(made.status,200)
+ assert.match(made.session,/^[a-f0-9]{64}$/)
+ assert.equal(made.body.me,null)
+ assert.equal((await call({action:'register',username:'alex',password:'other password'})).body.error,'This username is taken.')
+ assert.equal((await call(profile,made.session)).body.me.name,'Alex')
+ const row=await st.account('alex')
+ assert.ok(!JSON.stringify(row).includes('long enough'))
+ assert.ok(!(await st.session(made.session)))
+ const again=await call({action:'login',username:'alex',password:'long enough'})
+ assert.equal(again.body.me.name,'Alex')
+ assert.equal((await call({action:'logout'},again.session)).session,'')
+ assert.equal((await call({action:'read'},again.session)).body.signedOut,true)
+ assert.equal((await call({action:'post',...post},again.session)).status,401)
+ for(let i=0;i<10;i++)assert.equal((await call({action:'login',username:'alex',password:'wrong pass'})).status,400)
+ assert.match((await call({action:'login',username:'alex',password:'long enough'})).body.error,/15 minutes/)
+ assert.equal((await call({action:'login',username:'alex',password:'long enough'},undefined,now+16*60000)).status,200)
+ assert.equal((await call({action:'login',username:'nobody',password:'long enough'})).body.error,'Wrong username or password.')
+ assert.equal((await call({action:'read'},made.session,now+181*86400000)).body.signedOut,true)
+})
+test('Cloudflare function with D1: sign up, open a seat, one concurrent join wins',async()=>{
+ const {DatabaseSync}=await import('node:sqlite')
+ const {onRequestPost}=await import('../functions/api.js')
+ const db=new DatabaseSync(':memory:')
+ // Minimal stand-in for Cloudflare D1 on top of SQLite.
+ const D1={prepare:sql=>({bind:(...p)=>({
+  first:async()=>db.prepare(sql).get(...p)??null,
+  run:async()=>({meta:{changes:Number(db.prepare(sql).run(...p).changes)}})})})}
+ const env={DB:D1,LIVE_PLACES:'0',PASSWORD_ITERATIONS:'1000'}
+ function phone(){
+  let cookie=''
+  return async data=>{
+   const request=new Request('https://same-table.pages.dev/api',{method:'POST',body:JSON.stringify(data),
+    headers:{Origin:'https://same-table.pages.dev','Content-Type':'application/json',Cookie:cookie}})
+   const res=await onRequestPost({request,env,waitUntil(){}})
+   const set=res.headers.get('Set-Cookie')
+   if(set){assert.match(set,/HttpOnly; Secure/);cookie=set.split(';')[0]}
+   return res.json()
   }
-  await import(build+'?first')
-  assert.equal(calls.length,2)
-  assert.equal(JSON.parse(published().slice('export default '.length)).length,100)
-  await import(build+'?fresh')
-  assert.equal(calls.length,2)
-  utimesSync(snapshot,0,0)
-  const before=readFileSync(snapshot,'utf8')
-  globalThis.fetch=async url=>{calls.push(url);throw Error('offline')}
-  await import(build+'?stale')
-  assert.equal(calls.length,3)
-  assert.equal(readFileSync(snapshot,'utf8'),before)
-  assert.equal(published(),'export default '+before)
- }finally{
-  globalThis.fetch=original
-  if(env===undefined)delete process.env.OSM_WEEKLY
-  else process.env.OSM_WEEKLY=env
-  if(output===undefined)process.argv.length=2
-  else process.argv[2]=output
-  rmSync(dir,{recursive:true,force:true})
  }
+ const bad=await onRequestPost({request:new Request('https://same-table.pages.dev/api',{method:'POST',body:'{}',
+  headers:{Origin:'https://evil.example','Content-Type':'application/json'}}),env,waitUntil(){}})
+ assert.equal(bad.status,403)
+ const [a,b,c]=[phone(),phone(),phone()]
+ let n=0
+ for(const p of [a,b,c]){await p({action:'register',username:'cf'+(n++),password:'long enough'});await p(profile)}
+ const start=Date.parse(new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'})+'T12:00Z')+86400000
+ const {plan}=await a({...post,start,end:start+3600000,place:5})
+ const answers=await Promise.all([b({action:'join',id:plan.id}),c({action:'join',id:plan.id})])
+ assert.equal(answers.filter(x=>x.plan?.status==='confirmed').length,1)
+ assert.equal(answers.filter(x=>x.error).length,1)
 })
 test('Live places: one Overpass request per area, coarse tiles only, shared by everyone',async()=>{
  const {fetchMissing,tilesFor,parse}=await import('./live-places.mjs')
