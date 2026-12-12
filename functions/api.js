@@ -3,7 +3,8 @@
 import {handleApi,store,d1Db,sessionDays} from '../app/api.mjs'
 
 let ready
-export async function onRequestPost({request,env,waitUntil}) {
+export async function onRequestPost(context) {
+  const {request,env}=context
   const url=new URL(request.url)
   const headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}
   if(request.headers.get('Origin')!==url.origin || request.headers.get('Content-Type')!=='application/json')
@@ -15,7 +16,7 @@ export async function onRequestPost({request,env,waitUntil}) {
   ready??=st.init()
   await ready
   const token=request.headers.get('Cookie')?.match(/(?:^|; *)session=([a-f0-9]{64})(?:;|$)/)?.[1]
-  const out=await handleApi(st,text,token,{live:env.LIVE_PLACES!=='0',background:p=>waitUntil(p),
+  const out=await handleApi(st,text,token,{live:env.LIVE_PLACES!=='0',background:p=>context.waitUntil(p),
     iterations:Number(env.PASSWORD_ITERATIONS)||100000,reviewKey:env.REVIEW_KEY||''})
   if(out.session!==undefined) headers['Set-Cookie']='session='+out.session+
     '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+(out.session?sessionDays*86400:0)

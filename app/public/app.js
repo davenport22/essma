@@ -62,7 +62,9 @@ async function request(action='read',data={},silent=false){
   $('header small').textContent=label
   if(silent && JSON.stringify(next)===JSON.stringify(state))return true
   if(!state.me && next.me)same=next.me.same
-  if(action!=='profile' && (next.plan || state.plan))page=next.plan?'plan':'home'
+  // Jump to My table only when the plan starts or changes; a routine refresh never moves you.
+  const before=state.plan?state.plan.id+state.plan.status:'',after=next.plan?next.plan.id+next.plan.status:''
+  if(action!=='profile' && before!==after)page=next.plan?'plan':page==='plan'?'home':page
   notify(state,next)
   state=next
   if(next.me)lastChange=Date.now()
@@ -124,7 +126,7 @@ function render(){
   if(!p.name && !installed && !store.getItem('installHelp'))installHelp()
   return
  }
- if(state.plan)return planView(state.plan)
+ if(state.plan && page==='plan')return planView(state.plan)
  if(page==='plan'){
   main.innerHTML=`<div class="panel narrow stack"><h2>No plans yet</h2><button class="primary" onclick="home()">Find a table</button></div>`+feedback()
   return
@@ -132,8 +134,10 @@ function render(){
  const today=date(Date.now()),tomorrow=date(Date.parse(today+'T12:00Z')+86400000)
  const reach=state.me.walk
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
+ const plan=state.plan
+ const left=plan?`<div class="panel stack"><h2>${icon('plans')} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" onclick="myTable()">Go to my table →</button></div>`:''
  main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${gpsBanner()}${banner()}
- <div class="layout"><div class="panel stack"><h2>${icon('time')} Your time</h2>
+ <div class="layout">${left}<div class="panel stack" ${plan?'hidden':''}><h2>${icon('time')} Your time</h2>
  <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" onclick="setDay('${d}')">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
  <div class="split"><label>From<input type="time" value="${clock(start)}" onchange="setTime(this,0)"></label><label>Until<input type="time" value="${clock(end)}" onchange="setTime(this,1)"></label></div>
  <small>Vienna time · Allow at least 30 minutes.</small>
@@ -142,11 +146,11 @@ function render(){
  <small>${state.me.located?'We use your location only to find people and places nearby. Nobody sees it.':'Tap to use your location instead of Stephansplatz. Nobody else sees it.'}</small>
  ${state.me.located?'<button class="link" onclick="settings({loc:null})">Use city centre instead</button>':''}
  <label class="check"><input type="checkbox" ${same?'checked':''} onchange="same=this.checked;render()">Only people of my gender</label>
- <button class="choice primary" onclick="post(null,true)">I pick the place →</button>
- <button class="choice" onclick="post(null,false)">Plan it for me →</button>
- <small>We’ll look for someone free at the same time. You both confirm before meeting.</small></div>
- <div class="stack"><div class="row"><h2>Open seats</h2><button onclick="openSeat()">＋ Open a seat</button></div>
- ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}<button class="primary" onclick="act('join','${x.id}',{same})">Join →</button></div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" onclick="openSeat()">Open a seat</button></article>`}</div></div>${feedback()}`
+ <button class="choice primary" onclick="post(null,true)"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
+ <button class="choice" onclick="post(null,false)"><b>Find someone · you pick the café →</b><small>We look for one person and choose the café for you both.</small></button>
+ <small>Want a particular café right now? Open a seat there and someone nearby can join.</small></div>
+ <div class="stack"><div class="row"><h2>Open seats</h2>${plan?'':'<button onclick="openSeat()">＋ Open a seat</button>'}</div>
+ ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" onclick="act('join','${x.id}',{same})">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" onclick="openSeat()">Open a seat</button></article>`}</div></div>${feedback()}`
 }
 function settings(change){
  request('settings',{walk:state.me.walk,...change})
@@ -216,8 +220,19 @@ async function openSeat(){
  if(start<=Date.now() || end-start<1800000)return alert('Choose a future window of at least 30 minutes.')
  if(!await request('read',{},true))return alert('Could not refresh cafés. Try again.')
  if(state.plan || state.window?.[0]!==start || state.window?.[1]!==end)return
- if(!state.nearby.length)return modal('No cafés available','<p>Try a longer walk or another time.</p>')
+ if(!state.nearby.length)return modal('No cafés available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
  modal('Open a seat',`<strong>${when({start,end})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>The first guest to join confirms the meal.</p><button class="primary" onclick="post(venue(),false,$('#late').checked)">Open a seat</button>`)
+}
+const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
+// Turn a search into an open seat at a café of your choice, same time.
+function pickNow(id,from,to){
+ if(!state.nearby.length)return modal('No cafés available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
+ modal('Pick a café now',`<strong>${when({start:from,end:to})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>We stop searching and open a seat there. The first person nearby to join gets it.</p><button class="primary" onclick="switchToSeat('${id}',${from},${to})">Open a seat here</button>`)
+}
+async function switchToSeat(id,from,to){
+ const choice=venue(),late=$('#late').checked
+ if(!Number.isInteger(choice))return alert('Choose a café.')
+ if(await request('cancel',{id}))request('post',{start:from,end:to,place:choice,pick:false,late,same})
 }
 function post(place,pick,late=false){request('post',{start,end,place,pick,late,same})}
 function act(action,id,extra={}){request(action,{id,...extra})}
@@ -226,14 +241,15 @@ function block(x){
 }
 function planView(x){
  const confirmed=x.status==='confirmed'
- const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
  let content=''
  if(x.status==='proposal'){
   content=!x.options.length?'<p>No suitable café remains. Skip to find another plan.</p>':x.accepted||!x.ready?'<p>Waiting for your guest to reply.</p>':`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" onclick="act('yes','${x.id}',{place:venue()})">Yes, count me in</button>`
   content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button onclick="act('skip','${x.id}')">No, next one</button>`
  }
  if(x.status==='open')content='<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
- if(x.status==='waiting')content='<p>We’re looking for someone free at the same time nearby. Keep this page open for updates.</p>'
+ if(x.status==='waiting')content=`<p>We’re looking for one person who is free at this time within ${state.me.walk} min of you. As soon as we find someone, ${x.wantsPick?'you pick one of 3 cafés near you both':'we pick a café near you both'}, and you both say yes.</p>
+ <small>The search ends at ${clock(x.start-900000)} if nobody is found. You can leave this screen; we keep looking.</small>
+ <div class="row"><button onclick="home()">Back to start</button><button onclick="pickNow('${x.id}',${x.start},${x.end})">Pick a café now instead</button></div>`
  const actions=`<div class="row"><button onclick="if(confirm('Cancel this plan?'))act('cancel','${x.id}')">Cancel plan</button>${x.removable?`<button class="link" onclick="if(confirm('Remove your guest? The seat opens again.'))act('remove','${x.id}')">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
   main.innerHTML=`<div class="panel narrow stack"><h2>${titles[x.status]}</h2>${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`

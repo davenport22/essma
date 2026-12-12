@@ -59,7 +59,10 @@ whose account was closed (R26) can sign up again under a new name.
 Cafés and restaurants around each person load live from OpenStreetMap through the public
 Overpass API (`live-places.mjs`): when someone opens the app or shares a location, the
 server (or, in the browser demo, the browser) asks for the 2 × 2 km map tiles around them
-in one request. Only the tile area is sent, never the exact location. Tiles are kept in
+in one request. Only the tile area is sent, never the exact location. If Overpass does not answer,
+OpenStreetMap's Nominatim search fills in cafés and restaurants in the 20-minute box around
+the person (searched again after a day). The first search for a new area can take up to
+about 20 seconds; the app shows the places on its next refresh. Tiles are kept in
 the state for 7 days and shared by everyone; if Overpass fails, the known places stay and
 the next try waits 10 minutes. The built-in cafés and an imported `vienna.json` still work
 without network. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
