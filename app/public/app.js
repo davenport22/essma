@@ -8,7 +8,7 @@ let start=startDefault,end=start+3600000
 if(date(start)!==date(end)){start+=43200000;end=start+3600000}
 
 const main=$('main')
-const label=globalThis.STATIC_SITE?'Vienna · Demo':globalThis.location?.hostname==='127.0.0.1'?'Vienna · Local pilot':'Vienna · Live'
+const label=globalThis.STATIC_SITE?'Vienna · Demo':globalThis.location?.hostname==='127.0.0.1'?'Vienna · Local':'Vienna · Live'
 const store=typeof localStorage==='object'?localStorage:{getItem(){},setItem(){}}
 const installed=typeof matchMedia==='function' && matchMedia('(display-mode: standalone)').matches || !!globalThis.navigator?.standalone
 const canNotify=()=>typeof Notification==='function'
@@ -85,6 +85,7 @@ async function performRequest(action='read',data={},silent=false){
   const before=state.plan?state.plan.id+state.plan.status:'',after=next.plan?next.plan.id+next.plan.status:''
   if(action!=='profile' && before!==after)page=next.plan?'plan':page==='plan'?'home':page
   notify(state,next)
+  if(!state.me && next.me)same=!!next.me.same
   state=next
   if(next.me && action!=='read')lastChange=Date.now()
   if(!silent)dlg.close()
@@ -110,6 +111,8 @@ function saveAvatar(){
  else {dlg.close();$('#avatar').innerHTML=face(looks[3])}
 }
 // Username and password only. No email yet, so a forgotten password cannot be reset.
+// R4: only meet people of my own gender. Remembered from the last seat or search.
+let same=false
 let joining=true,guestLocation=null,guestWalk=10,guestSearch=0
 // Guest browsing returns public OSM venues only. Keep the rounded fix in this tab.
 function findNearby(){
@@ -228,7 +231,7 @@ function render(){
  }
  const today=date(Date.now()),tomorrow=date(Date.parse(today+'T12:00Z')+86400000)
  const reach=state.me.walk
- const seats=state.seats
+ const seats=state.seats.filter(x=>!same||x.person.sameGender)
  const plan=state.plan
  const left=plan?`<div class="panel stack"><h2>${icon('plans')} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" onclick="myTable()">Go to my table →</button></div>`:''
  main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}
@@ -240,13 +243,14 @@ function render(){
  <button onclick="locate()">${icon('pin')} Use my location</button>
  <small role="status">${gpsMessage||'Walking times are estimates. Your location stays hidden from other diners.'}</small>
  ${genderField('hostGender')}
+ <label class="check"><input type="checkbox" ${same?'checked':''} onchange="same=this.checked;render()">Only people of my gender</label>
  ${plan?'':nearbyPanel()}
  <button class="primary" onclick="openSeat()">Choose a place →</button>
   <button class="choice" onclick="post(null,true)"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
  <button class="choice" onclick="post(null,false)"><b>Choose for us →</b><small>We look for one person and choose the café for you both.</small></button>
  <small>Choose a place now or find someone first and decide together.</small></div>
  <div class="stack"><div class="row"><h2>Open seats</h2>${plan?'':'<button onclick="openSeat()">＋ Open a seat</button>'}</div>
- ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" onclick="act('join','${x.id}')">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" onclick="openSeat()">Open a seat</button></article>`}</div></div>${feedback()}`
+ ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" onclick="act('join','${x.id}',{same})">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" onclick="openSeat()">Open a seat</button></article>`}</div></div>${feedback()}`
 }
 function genderField(id){
  return `<label>Your gender<select id="${id}" onchange="settings({gender:this.value})">${['Woman','Man','Nonbinary'].map(g=>`<option ${g===state.me.gender?'selected':''}>${g}</option>`).join('')}</select></label>`
@@ -377,9 +381,9 @@ function pickNow(id,from,to){
 async function switchToSeat(id,from,to){
  const choice=venue(),late=$('#late').checked
  if(!Number.isInteger(choice))return alert('Choose a café.')
- if(await request('cancel',{id}))request('post',{start:from,end:to,place:choice,pick:false,late})
+ if(await request('cancel',{id}))request('post',{start:from,end:to,place:choice,pick:false,late,same})
 }
-function post(place,pick,late=false){if(locating)return alert("Wait for GPS to finish.");request('post',{start,end,place,pick,late})}
+function post(place,pick,late=false){if(locating)return alert("Wait for GPS to finish.");request('post',{start,end,place,pick,late,same})}
 function act(action,id,extra={}){request(action,{id,...extra})}
 function block(x){
  return `<button class="link" onclick="if(confirm('Hide each other and cancel any shared plan?'))act('block','${x.id}')">Block</button>`

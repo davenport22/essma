@@ -49,6 +49,8 @@ const active=m=>['open','waiting','proposal','confirmed'].includes(m.status)
 // Only the person's real (shared) location counts; without it nothing is near.
 const here=u=>u.loc
 const located=(...who)=>who.every(u=>u?.loc)
+// R4: someone who asks for their own gender only meets people of the same self-declared gender.
+const allows=(a,b)=>!(a.same || b.same) || a.gender===b.gender
 // Rounded to about 100 m and never shown to anyone (R33).
 export function position(loc) {
   const {lat,lon}=loc||{}
@@ -105,6 +107,7 @@ function match(s,now,venues,viewer) {
     const A=s.users[a.host]
     let options
     const b=s.meals.find(b=> b!==a && b.status==='waiting' &&
+      allows(s.users[a.host],s.users[b.host]) &&
       (a.host===viewer || b.host===viewer) &&
       !s.blocks.includes(pair(a.host,b.host)) &&
       !s.passes.some(p=>p.day===day(now) && p.pair===pair(a.host,b.host)) &&
@@ -153,14 +156,14 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   // Reads users[id] each time: a new profile must not see a stale empty one.
   const visible=x=>{
     const me=users[id], host=users[x.host]
-    return x.status==='open' && x.host!==id && !host.closed &&
+    return x.status==='open' && x.host!==id && !host.closed && allows(me,host) &&
       !s.blocks.includes(pair(id,x.host)) && !s.removed.some(r=>r.id===x.id && r.user===id) &&
       available(venues,x.place,x.start,x.end,host,me)
   }
   if(q.action==='profile') {
     const data=profile(q), me=users[id]
     check(!current() || data.gender===me.gender,'Finish your plan before changing this.')
-    users[id]={...me,...data}
+    users[id]={...me,...data,same:me?.same??false}
     // The location can come with the profile (asked for when signing up).
     if(q.loc!==undefined && !current()){
       users[id].loc=position(q.loc)
@@ -194,13 +197,13 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
           'Choose at least 30 minutes today or tomorrow.')
         check(place===null || available(venues,place,start,end,me),'Choose a café within your walk and opening hours.')
         check(place!==null || start>now+15*minute,'Allow more than 15 minutes for replies.')
-
+        me.same=!!q.same
         meals.push({id:crypto.randomUUID(),host:id,start,end,place,pick:!!q.pick,
           late:!!q.late,status:place===null?'waiting':'open',messages:[]})
         break
       }
       case 'join':
-        check(!current() && m && visible(m),
+        check(!current() && m && visible(m) && (!q.same || me.gender===users[m.host].gender),
           'This seat is unavailable.')
         m.saved=venues.get(m.place)
         m.guest=id
@@ -279,7 +282,8 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
     const person=users[other(x,id)]
     const {status,start,end}=x
     return {id:x.id,status,start,end,place:spot(x.place,start,end,person,x.saved),host:x.host===id,late:!!x.late,
-      person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look},
+      person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look,
+        sameGender:person.gender===me.gender},
       options:x.options?.filter(i=>available(venues,i,start,end,me,person)).map(i=>spot(i,start,end,person)),removable:x.host===id && !x.sources && !!x.guest,
       pick:x.picker===id,wantsPick:!!x.pick,ready:!x.picker || x.picker===id || !!x.yes?.length,
       accepted:x.yes?.includes(id),messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
@@ -289,7 +293,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   const from=Number.isSafeInteger(q.from) && Math.abs(q.from-now)<49*60*minute?q.from:now
   const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=24*60*minute?q.to:from+60*minute
   const {closed,loc,locatedAt,...profileData}=me
-  return {me:{...profileData,walk:reach(me),located:!!loc},plan:view(current()),past:view(past),
+  return {me:{...profileData,walk:reach(me),located:!!loc,same:!!me.same},plan:view(current()),past:view(past),
     // While searching, the cafés for the search window (to switch to an open seat); else for the chosen time.
     nearby:(cur=>!cur?nearby(venues,from,to,me).slice(0,12).map(i=>spot(i,from,to)):
       cur.status==='waiting'?nearby(venues,cur.start,cur.end,me).slice(0,12).map(i=>spot(i,cur.start,cur.end)):[])(current()),
