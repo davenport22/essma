@@ -1,6 +1,12 @@
 const $=q=>document.querySelector(q),dlg=$('dialog')
-const places=['Café Central','Café Museum','Café Landtmann','Café Prückel','Café Sperl']
-const messages=["I'm here","Running 5 min late","Got a table inside","Need to cancel"]
+const messages=["I'm here","Running 5 min late","Got a table inside","At the entrance","Waiting outside","Need to cancel"]
+const hairNames=['long','short','curly','','no'],hairColours=['dark brown','auburn','blond','grey','chestnut','black']
+const topNames=['green','blue','gold','red','purple','navy']
+// Words for the drawn avatar, so people can spot each other in a busy café.
+function describe(a){
+ const [style,h,,c,glasses,beard]=a
+ return [style===4?'no hair':style===3?`${hairColours[h]} hair in a bun`:`${hairNames[style]} ${hairColours[h]} hair`,glasses&&'glasses',beard&&'a beard',`a ${topNames[c]} top`].filter(Boolean).join(', ')
+}
 const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function modal(title,html){
  $('#heading').textContent=title

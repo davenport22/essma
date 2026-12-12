@@ -20,7 +20,7 @@ export async function handle(req,res,port) {
     const html=readFileSync(new URL('./public/index.html',import.meta.url),'utf8')
     res.setHeader('Content-Type','text/html; charset=utf-8')
     return res.end(html.replaceAll('Same Table','Same Place')
-      .replace('<link rel="manifest" href="/manifest.webmanifest">',''))
+      .replace('<link rel="manifest" href="manifest.webmanifest">',''))
   }
   const file=req.url==='/'?'index.html':req.url.slice(1)
   if(req.method==='GET' && Object.hasOwn(types,file)) {
