@@ -1,6 +1,6 @@
 # Same Table local pilot
 
-Run from the repository root with Node 26.13.1. No package install or credentials required.
+Run from the repository root with Node 22.5 or newer (tested on 22 and 26). No package install or credentials required.
 
 ```sh
 node app/server.mjs
@@ -35,6 +35,16 @@ Connect to Git → this repository, production branch `main`, framework preset N
 build command `node --test app/app.test.mjs && node app/build-static.mjs _site`,
 build output directory `_site`. `.node-version` pins Node 22. A failing test stops the deploy.
 Try the build locally with `node app/build-static.mjs _site` and any static file server.
+
+## Live places
+
+Cafés and restaurants around each person load live from OpenStreetMap through the public
+Overpass API (`live-places.mjs`): when someone opens the app or shares a location, the
+server (or, in the browser demo, the browser) asks for the 2 × 2 km map tiles around them
+in one request. Only the tile area is sent, never the exact location. Tiles are kept in
+the state for 7 days and shared by everyone; if Overpass fails, the known places stay and
+the next try waits 10 minutes. The built-in cafés and an imported `vienna.json` still work
+without network. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
 
 ## Operator review
 

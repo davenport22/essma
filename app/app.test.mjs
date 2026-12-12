@@ -71,6 +71,7 @@ test('Reject invalid profiles, times and venues',()=>{
 })
 test('SQLite request handler gives one seat to only one concurrent guest',async()=>{
  process.env.DB=':memory:'
+ process.env.LIVE_PLACES='0'
  const {handle}=await import('./server.mjs')
  function browser(){
   let cookie
@@ -305,7 +306,7 @@ test('Static build imports OSM before publishing, reuses fresh data and keeps st
  const calls=[]
  try{
   for(const file of ['public','build-static.mjs','load-places.mjs','refresh.mjs','import-osm.mjs',
-    'model.mjs','places.mjs','hours.mjs','local.js'])
+    'model.mjs','places.mjs','hours.mjs','live-places.mjs','local.js'])
    cpSync(new URL(file,import.meta.url),join(dir,file),{recursive:true})
   delete process.env.OSM_WEEKLY
   process.argv[2]=join(dir,'site')
@@ -338,4 +339,42 @@ test('Static build imports OSM before publishing, reuses fresh data and keeps st
   else process.argv[2]=output
   rmSync(dir,{recursive:true,force:true})
  }
+})
+test('Live places: one Overpass request per area, coarse tiles only, shared by everyone',async()=>{
+ const {fetchMissing,tilesFor,parse}=await import('./live-places.mjs')
+ const {learnPlaces}=await import('./model.mjs')
+ const calls=[]
+ const overpass=async(url,init)=>{
+  calls.push(init.body.get('data'))
+  return {ok:true,json:async()=>({elements:[
+   {type:'node',id:4242,lat:48.2089,lon:16.3725,tags:{amenity:'restaurant',name:'Test Beisl',opening_hours:'Mo-Su 10:00-22:00'}},
+   {type:'way',id:77,center:{lat:48.2091,lon:16.3740},tags:{amenity:'cafe',name:'Test Café'}},
+   {type:'relation',id:5,tags:{amenity:'cafe',name:'Ignored'}}]})}
+ }
+ const s=initial(), here={lat:48.2085,lon:16.3731}
+ const found=await fetchMissing(s,here,overpass,now)
+ assert.equal(calls.length,1)
+ assert.ok(!calls[0].includes('48.2085'))
+ assert.equal(found.length,tilesFor(here).length)
+ learnPlaces(s,found,now)
+ assert.deepEqual(await fetchMissing(s,here,overpass,now+3600000),[])
+ assert.equal(calls.length,1)
+ const run=(id,q={action:'read'},t=now)=>update(s,id,q,t)
+ run('A',{...profile,name:'A'})
+ const near=run('A').nearby.map(p=>p.name)
+ assert.ok(near.includes('Test Beisl') && near.includes('Test Café'))
+ const beisl=run('A').nearby.find(p=>p.name==='Test Beisl')
+ const seat=run('A',{...post,place:beisl.i}).plan
+ assert.equal(seat.place.name,'Test Beisl')
+ assert.equal(parse({elements:[{type:'node',id:1,lat:1,lon:1,tags:{amenity:'cafe'}}]}).length,0)
+})
+test('Live places: a failed Overpass request keeps the known places and waits',async()=>{
+ const {fetchMissing}=await import('./live-places.mjs')
+ let calls=0
+ const down=async()=>{calls++;return {ok:false}}
+ const s=initial(), far={lat:48.30,lon:16.50}
+ assert.deepEqual(await fetchMissing(s,far,down,now),[])
+ assert.equal(calls,2)
+ assert.deepEqual(await fetchMissing(s,far,down,now+60000),[])
+ assert.equal(calls,2)
 })
