@@ -9,15 +9,15 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 - **Set a time window** for today or tomorrow (for example 13:00–14:00). The app uses your location only to search nearby.
 - **Suggest someone:** the app suggests one person with the same time. The person who posted first picks the place; the other says yes or no.
 - **Plan it for me:** the app picks the person and the place. Both say yes or no.
-- **Tables nearby:** see people near you with a free seat and tap Join.
+- **Tables nearby:** see people near you with a free seat and tap Join. The first person to join gets the seat.
 - Once both say yes, you see the place and time and can send short ready-made messages ("I'm here", "Running 5 min late").
 
 ## First version
 
 - One-on-one meals at public places only, any time of day.
 - Profiles: first name, photo, what you do, a few conversation topics. No age, no ratings, never your exact location.
-- Option to meet only people of your own gender.
-- Sign in with Apple or Google. Block and report. No-shows are tracked internally.
+- Option to meet only people of your own gender (self-declared).
+- Sign in with Apple or Google. Block and report. No-shows give hidden points; 5 points in 30 days locks the account.
 
 ## First test
 
