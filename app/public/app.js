@@ -41,7 +41,7 @@ function note(title,body){
 function notify(before,after){
  const a=after.plan,b=before.plan
  const e=after.ended
- if(e && before.me && b?.id===e.id)note(e.place?'Nobody joined your seat':'Nobody was free this time',e.place?`${e.place.name} · ${clock(e.start)}`:`${clock(e.start)}–${clock(e.end)}`)
+ if(e && before.me && b?.id===e.id)note(e.place?'Your seat has closed':'Your search has ended',`Quiet time nearby. Try another time.`)
  if(!a || !before.me)return
  if(a.status==='proposal' && b?.status!=='proposal')note('A meal suggestion',`${a.person.name} is free at the same time.`)
  if(a.status==='confirmed' && b?.status!=='confirmed')note('Table set',`${a.person.name} · ${a.place.name} · ${clock(a.start)}`)
@@ -413,7 +413,7 @@ function render(){
  if(state.plan && page==='plan')return planView(state.plan)
  if(!state.me.located && page==='home')return whereView()
  if(page==='plan'){
-  main.innerHTML=endedCard()+`<div class="panel narrow stack"><h2>No plans yet</h2><button class="primary" onclick="home()">Find a table</button></div>`+feedback()
+  main.innerHTML=endedCard()+`<div class="panel narrow stack"><h2>No plans yet</h2><button class="primary" onclick="home()">Find a table</button></div>`+feedback()+historyPanel()
   return
  }
  const today=date(Date.now()),tomorrow=date(Date.parse(today+'T12:00Z')+86400000)
@@ -529,6 +529,21 @@ function person(p){
 function when(x){
  return `${date(x.start)===date(Date.now())?'Today':'Tomorrow'} · ${clock(x.start)}–${clock(x.end)}`
 }
+// For things that already happened: Today, Yesterday or the date.
+function pastWhen(x){
+ const d=date(x.start),now=Date.now()
+ const label=d===date(now)?'Today':d===date(now-86400000)?'Yesterday':new Date(x.start).toLocaleDateString('en-GB',{timeZone,weekday:'short',day:'numeric',month:'short'})
+ return `${label} · ${clock(x.start)}–${clock(x.end)}`
+}
+// My table → History. Newest first; the server already left out internal steps and blocked people.
+function historyPanel(){
+ if(!state.history?.length)return ''
+ const what=x=>x.status==='done'?`Table set with ${escapeText(x.person.name)}`:
+  x.status==='expired'?(x.place?'Seat closed':'Search ended'):x.person?`Cancelled · with ${escapeText(x.person.name)}`:'Cancelled'
+ return `<div class="panel narrow stack"><h2>${icon('time')} History</h2><ul class="history">${state.history.map(x=>`<li>
+ ${x.person?face(x.person.look):`<span class="mark">${icon(x.status==='expired'?'time':'close')}</span>`}
+ <span><b>${what(x)}</b><small>${x.place?escapeText(x.place.name)+' · ':''}${pastWhen(x)}</small></span></li>`).join('')}</ul></div>`
+}
 function details(v){
  const walks=v.guestWalk ? 'You ~'+v.walk+' min · Guest ~'+v.guestWalk+' min' : '~'+v.walk+' min walk'
  const hours={open:'Scheduled open',closed:'Unavailable',unknown:'Check hours'}
@@ -598,7 +613,7 @@ function planView(x){
  <div class="row"><button onclick="home()">Back to start</button><button onclick="pickNow('${x.id}',${x.start},${x.end})">Pick a café now instead</button></div>`
  const actions=`<div class="row"><button onclick="if(confirm('Cancel this plan?'))act('cancel','${x.id}')">Cancel plan</button>${x.removable?`<button class="link" onclick="if(confirm('Remove your guest? The seat opens again.'))act('remove','${x.id}')">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
-  main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`
+  main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`+historyPanel()
   return
  }
  // Walking directions in Google Maps (app or web) by the place's name; OpenStreetMap as an alternative.
@@ -612,18 +627,19 @@ function planView(x){
  <small>Opens Google Maps. <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/${x.place.osm}">Also on OpenStreetMap</a>.</small>
  <h3>Quick messages</h3>${x.messages.map(t=>`<p><b>${t.mine?'You':escapeText(x.person.name)}</b> · ${messages[t.code]}${t.at?` <small>${clock(t.at)}</small>`:''}</p>`).join('')||'<small>No messages yet. Tap one when you arrive.</small>'}
  <div class="split">${messages.map((t,i)=>`<button onclick="act('message','${x.id}',{code:${i}})">${t}</button>`).join('')}</div>
- ${actions}</div></div>`
+ ${actions}</div>${historyPanel()}</div>`
 }
 function showMe(){
  modal('Hold up your phone',`<div class="sign"><div class="spot">${face(state.me.look)}</div><b>${escapeText(state.me.name)}</b><p>Same Table · ${escapeText(state.plan.place.name)}</p></div>`)
 }
-// Your own seat or search ran out with nobody: say so instead of letting it vanish.
+// Your own seat or search ran out: say so kindly instead of letting it vanish.
 function endedCard(){
  const e=state.ended
  if(!e)return ''
- return `<div class="panel narrow stack ended"><h2>${icon('time')} ${e.place?'Nobody joined your seat':'Nobody was free this time'}</h2>
- <p>${e.place?`Your seat at <b>${escapeText(e.place.name)}</b>`:'Your search'} for ${when(e)} ended without a guest. Try another time or place.</p>
- <button class="primary" onclick="act('dismiss','${e.id}')">OK, plan something new</button></div>`
+ return `<div class="panel narrow stack ended"><h2>${icon('time')} ${e.place?'Your seat has closed':'No match this time'}</h2>
+ <p>${e.place?`<b>${escapeText(e.place.name)}</b> · `:''}${pastWhen(e)}</p>
+ <p>It was a quiet time nearby. Try another time, or a longer walk to reach more people.</p>
+ <button class="primary" onclick="page='home';act('dismiss','${e.id}')">Find another time</button></div>`
 }
 function feedback(){
  const p=state.past

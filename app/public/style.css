@@ -260,3 +260,11 @@ h2 .symbol{width:26px;height:26px;margin-right:6px;vertical-align:-3px}
 .passkeys li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}
 .passkeys span{display:grid;flex:1;min-width:0}
 .passkeys small{font-size:13px}
+.history{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.history li{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.history li:last-child{border-bottom:0;padding-bottom:0}
+.history .face{width:44px;height:44px}
+.history .mark{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:#edf1e8}
+.history .mark .symbol{margin:0}
+.history span:not(.mark){display:grid;min-width:0}
+.history small{font-size:13px}

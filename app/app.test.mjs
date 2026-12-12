@@ -239,6 +239,35 @@ test('The creator hears when a seat or search ends with nobody, others never do'
  run('B',{action:'join',id})
  assert.equal(run('A',{action:'read'},post.end).ended,null)
 })
+test('History lists meals, your empty seats and cancellations, never internal steps or blocked people',()=>{
+ const run=setup()
+ const met=run('A',{...post,place:5}).plan
+ run('B',{action:'join',id:met.id})
+ let h=run('A',{action:'read'},post.end).history
+ assert.deepEqual(h.map(x=>[x.status,x.person?.name]),[['done','B']])
+ // Next day: an empty seat that runs out, then a seat cancelled by its host.
+ const later={start:post.start+86400000,end:post.end+86400000}
+ run('A',{action:'settings',walk:10,loc:profile.loc},post.end)
+ run('A',{...post,...later,place:5},post.end)
+ run('A',{action:'settings',walk:10,loc:profile.loc},later.start)
+ h=run('A',{action:'read'},later.start).history
+ assert.deepEqual(h.map(x=>x.status),['expired','done'])
+ const gone=run('A',{...post,start:later.start+3600000,end:later.end+3600000,place:5},later.start).plan
+ run('A',{action:'cancel',id:gone.id},later.start)
+ h=run('A',{action:'read'},later.start).history
+ assert.deepEqual(h.map(x=>x.status),['cancelled','expired','done'])
+ // B sees the meal but not A's own empty or cancelled seats; after blocking, the meal goes too.
+ assert.deepEqual(run('B',{action:'read'},later.start).history.map(x=>x.status),['done'])
+ run('B',{action:'block',id:met.id},later.start)
+ assert.deepEqual(run('B',{action:'read'},later.start).history,[])
+ assert.deepEqual(run('A',{action:'read'},later.start).history.map(x=>x.status),['cancelled','expired'])
+ // Searches that were paired into a suggestion never show up on their own.
+ const run2=setup()
+ run2('A',post); run2('C',{...post,place:null})
+ const s=run2('A').plan
+ assert.equal(s?.status,'proposal')
+ assert.deepEqual(run2('A').history,[])
+})
 test('A new person can sign up while a seat is open',()=>{
  const run=setup()
  run('A',{...post,place:5})
