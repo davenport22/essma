@@ -6,7 +6,7 @@ import {mkdirSync,readdirSync,copyFileSync,readFileSync,writeFileSync} from 'nod
 const out=process.argv[2]||'_site', app=new URL('./',import.meta.url)
 mkdirSync(out,{recursive:true})
 for(const f of readdirSync(new URL('public/',app))) copyFileSync(new URL('public/'+f,app),out+'/'+f)
-for(const f of ['model.mjs','places.mjs','hours.mjs','local.js']) copyFileSync(new URL(f,app),out+'/'+f)
+for(const f of ['model.mjs','places.mjs','hours.mjs','live-places.mjs','local.js']) copyFileSync(new URL(f,app),out+'/'+f)
 writeFileSync(out+'/static.js','STATIC_SITE=true\n')
 const html=readFileSync(new URL('public/index.html',app),'utf8')
   .replace('<script src="ui.js">','<script src="static.js"></script>\n<script src="ui.js">')
@@ -17,7 +17,7 @@ writeFileSync(out+'/index.html',html)
 writeFileSync(out+'/_headers',`/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; script-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://overpass-api.de https://overpass.private.coffee; style-src 'self' 'unsafe-inline'; script-src 'self'; script-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'
 /*.mjs
   Content-Type: text/javascript; charset=utf-8
 `)

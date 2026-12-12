@@ -1,31 +1,32 @@
 # Same Table: UI design
 
-Status: 2026-12-12. The clickable mock-up lives outside the repo: https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ (10 phone screens). This file describes the ideas behind it so the UI can be rebuilt from here.
+Status: 2026-12-12. **Decided: the app uses the green design of the pilot in `app/`** (`app/public/style.css`). The tokens below are that design. The first clickable mock-up (https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ, red accent) is kept only for its screen flow; its colours and fonts are replaced.
 
 ## Idea in one sentence
 One person, one place, one time nearby. When both say yes, the table is set.
 
 ## Principles
 - **One standout moment, everything else calm.** The only loud moment is the "Table set" card when both said yes. All other screens use neutral surfaces, soft shadows and one accent colour for the main button.
-- **Colour has one meaning each.** Tomato red = main action. Basil green = confirmed / yes. Everything else is neutral.
+- **Colour has one meaning each.** Deep green = main action. Stamp green = "Table set". Warm yellow = notices and the "hold up your phone" card. Everything else is neutral.
 - **No real photos.** People appear as simple, child-like drawings made from their photo (see below).
 - **Never shown:** exact location, age, ratings.
 
 ## Design tokens
 
-| Token | Value | Use | Contrast |
-|---|---|---|---|
-| Surface | `#F5F5F3` | page background | – |
-| Card | `#FFFFFF` | cards, buttons | – |
-| Ink | `#18181B` | text, icons, selected state | 17:1 on white |
-| Muted | `#5B5B63` | secondary text | 6.8:1 on white |
-| Line | `#E6E5E1` | dividers, unselected outlines | – |
-| Accent | `#C8361C` | main button, links | 5.3:1 white on it |
-| Accent tint / dark | `#FCEBE6` / `#9F2A15` | "why you pick" note, cancel link | > 7:1 |
-| Signal | `#16794A` | "you both said yes", "Table set" stamp | 5.4:1 white on it |
-| Neutral tint | `#EEEEEA` | tags, segmented control | – |
+| Token | Value | Use |
+|---|---|---|
+| Paper | `#F8F7EF` | page background |
+| Card | `#FFFFFF` | cards, buttons |
+| Ink | `#193F34` | text, icons |
+| Primary | `#204E3D` | main button, selected nav (light green `#E8EFDF` behind) |
+| Muted | `#485E54` | secondary text |
+| Line | `#E1E4D9` | dividers, outlines |
+| Notice | `#FFF0C1` on `#593F00` text | install and notification reminders |
+| Warm card | `#FFE4AC` | "hold up your phone" card |
+| Stamp | `#11633E` | "Table set" stamp |
+| Brand | `#38190D` with the red plate logo | wordmark |
 
-- **Type:** headings in Bricolage Grotesque (700–750, 26–34 px); body in Inter (15–16 px); smallest text 11–12 px, never thin.
+- **Type:** wordmark in Cooper Black (Georgia fallback); headings in Georgia serif, weight 500, tight letter spacing; body in the phone's system font (15–17 px).
 - **Shape:** radius 14–20 px for cards and buttons, pills for tags. Soft shadow `0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.06)` instead of borders. Selected options get a 2 px ink outline.
 - **Touch targets:** at least 44 px; main buttons 54 px.
 - **Motion:** press feedback `scale(0.97)` in 120 ms. Only one orchestrated animation (below). All motion is skipped when the phone asks for reduced motion.

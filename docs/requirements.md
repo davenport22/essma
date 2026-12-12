@@ -55,7 +55,7 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 
 ## Operations
 - **R38** Running costs are **zero except the domain**: only free plans (see [architecture.md](architecture.md)). Any paid service needs an explicit decision.
-- **R39** Restaurants come from **OpenStreetMap** data, with attribution in the app.
+- **R39** Restaurants come from **OpenStreetMap** data, with attribution in the app. **Places are loaded live for the area around each user** when they open the app or share a location; only a coarse map tile (about 2 × 2 km) is sent to the map service, never the exact location.
 
 ## Quality (non-functional)
 - **R31** Text contrast at least 4.5:1 (3:1 for large or bold text); touch targets at least 44 × 44 px.

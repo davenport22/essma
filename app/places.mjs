@@ -31,14 +31,19 @@ export function walk(a,b) {
 
 // Keep legacy IDs for the original cafés. A refreshed extract can arrive in any order.
 export const catalogue=new Map(places.map((p,i)=>[i,p]))
+export function venueId(p){
+  if(!/^(node|way)\/[1-9]\d*$/.test(p.osm) || !Number.isFinite(p.lat) ||
+     !Number.isFinite(p.lon) || !p.name?.trim())throw Error('Invalid venue')
+  const legacy=places.findIndex(x=>x.osm===p.osm)
+  const id=legacy>=0?legacy:100+Number(p.osm.split('/')[1])*2+Number(p.osm.startsWith('way'))
+  if(!Number.isSafeInteger(id))throw Error('Invalid venue ID')
+  return id
+}
 export function replaceCatalogue(rows){
   const next=new Map()
   for(const p of rows){
-    if(!/^(node|way)\/[1-9]\d*$/.test(p.osm) || !Number.isFinite(p.lat) ||
-       !Number.isFinite(p.lon) || !p.name?.trim())throw Error('Invalid venue')
-    const legacy=places.findIndex(x=>x.osm===p.osm)
-    const id=legacy>=0?legacy:100+Number(p.osm.split('/')[1])*2+Number(p.osm.startsWith('way'))
-    if(!Number.isSafeInteger(id)||next.has(id))throw Error('Invalid venue ID')
+    const id=venueId(p)
+    if(next.has(id))throw Error('Invalid venue ID')
     next.set(id,p)
   }
   if(!next.size)throw Error('Empty catalogue')

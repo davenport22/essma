@@ -91,7 +91,7 @@ A mobile-first **React + Vite PWA** on **Cloudflare Pages**, with a **Supabase F
 |---|---|---|---|
 | **Google Places API (New)**, Nearby Search Pro | 5,000 calls per month (since March 2025, replaces the old $200 credit) | about $32 per 1,000 calls at first | Best data and opening hours. Needs a billing account. User search areas go to Google. |
 | **Foursquare Places API** | about 10,000 Pro calls per month (sources differ) | about $15 per 1,000 (third-party listing) | Good restaurant coverage; plan B. |
-| **OpenStreetMap**, imported into our own Postgres (Geofabrik extract for Austria, updated weekly) | free, no per-call cost | none (only our database) | Fits PostGIS directly; no user data leaves our system. Opening hours less complete; needs "© OpenStreetMap contributors" attribution. Don't use the public Overpass servers for live traffic. |
+| **OpenStreetMap**, imported into our own Postgres (Geofabrik extract for Austria, updated weekly) | free, no per-call cost | none (only our database) | Fits PostGIS directly; no user data leaves our system. Opening hours less complete; needs "© OpenStreetMap contributors" attribution. The pilot loads places live by area from the public Overpass API (cached 7 days per 2 × 2 km tile, shared by all users); at real traffic the same lookup goes to our own imported data or our own Overpass instance. |
 
 **Decision (zero running costs):** OpenStreetMap in our own database. Google and Foursquare need a billing account or become paid with growth.
 

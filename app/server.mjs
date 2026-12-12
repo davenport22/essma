@@ -2,7 +2,9 @@ import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {initial,update} from './model.mjs'
+import {initial,update,learnPlaces} from './model.mjs'
+import {fetchMissing,lookFor} from './live-places.mjs'
+import {centre} from './places.mjs'
 
 if(process.env.DB!==':memory:' || import.meta.main)await import('./load-places.mjs')
 const db=new DatabaseSync(process.env.DB || new URL('./meals.sqlite',import.meta.url))
@@ -41,12 +43,28 @@ export async function handle(req,res,port) {
     const token=req.headers.cookie?.match(/(?:^|; *)meal=([a-f0-9]{64})(?:;|$)/)?.[1]
     const id=token || randomBytes(32).toString('hex')
     if(!token) res.setHeader('Set-Cookie','meal='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000')
+    const q=JSON.parse(body)
+    // Live places around this person (R39), loaded in the background: the answer never
+    // waits for the map service; the page's next refresh shows them. Off with LIVE_PLACES=0.
+    if(process.env.LIVE_PLACES!=='0') {
+      const before=read.get(), seen=before?JSON.parse(before.body):initial()
+      fetchMissing(seen,lookFor(seen,id,q,centre)).then(found=>{
+        if(!found.length)return
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          const row=read.get(), state=row?JSON.parse(row.body):initial()
+          learnPlaces(state,found)
+          save.run(JSON.stringify(state))
+          db.exec('COMMIT')
+        } catch { db.exec('ROLLBACK') }
+      }).catch(()=>{})
+    }
     // No await inside this transaction. A second join always sees the first write.
     db.exec('BEGIN IMMEDIATE')
     try {
       const row=read.get()
       const state=row?JSON.parse(row.body):initial()
-      const result=update(state,id,JSON.parse(body))
+      const result=update(state,id,q)
       const next=JSON.stringify(state)
       if(next!==row?.body) save.run(next)
       db.exec('COMMIT')
