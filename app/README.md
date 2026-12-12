@@ -81,6 +81,10 @@ Three ways in, each with its own username: **password**, **passkey** or **Google
 - **Passkey:** Face ID, fingerprint or screen lock, synced by iCloud Keychain or Google
   Password Manager. The server checks passkeys itself with WebCrypto (ES256 and RS256, no
   attestation, no package). After a password sign-in the app offers to add one.
+  Profile → Sign-in lists each passkey with its device (for example "iPhone · Safari"), date
+  added and last use, and can remove it. The last way to sign in cannot be removed. After a
+  removal the browser's password manager is told (`signalUnknownCredential`, where supported);
+  otherwise people delete it in the phone's Passwords app.
 - **Google:** code flow with PKCE, no Google script on our pages. Same Table asks only for
   `openid email`. A Google account with a confirmed email joins an account that already
   confirmed that address; otherwise it gets a new account and a username made from the email.

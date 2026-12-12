@@ -16,7 +16,7 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 - One-on-one meals at public places only, any time of day.
 - Profiles: first name, a drawn avatar you design yourself (no photos), what you do, a few conversation topics. No age, no ratings, never your exact location.
 - Gender is self-declared on your own profile. Anyone can choose to meet only people of their own gender (R4).
-- Sign in with a username and password. Block (works both ways) and report. No-shows and late cancellations give hidden points; 5 points in 30 days removes the account for good.
+- Sign in with a password, a passkey (Face ID, fingerprint or screen lock) or Google, using your username or email. Block (works both ways) and report. No-shows and late cancellations give hidden points; 5 points in 30 days removes the account for good.
 - After each meal, private feedback if someone was weird. No public ratings.
 
 ## Try it
@@ -24,7 +24,8 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 [Open Same Table](https://same-table-90w.pages.dev/). Share your location to browse nearby
 OpenStreetMap venues before signing up. Use a Same Table account to join or offer a seat.
 The live app has no preloaded places, sample diners or city-centre starting point.
-Cloudflare Pages is deployed manually. See [the deployment guide](app/README.md).
+To open it on a phone, scan the QR code at the bottom of any page (tap it to enlarge).
+Cloudflare Pages is deployed manually with `sh app/deploy-pages.sh`. See [the deployment guide](app/README.md).
 
 ## First test
 

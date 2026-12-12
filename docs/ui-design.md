@@ -32,7 +32,7 @@ One person, one place, one time nearby. When both say yes, the table is set.
 - **Motion:** press feedback `scale(0.97)` in 120 ms. Only one orchestrated animation (below). All motion is skipped when the phone asks for reduced motion.
 
 ## Avatars (designed by the user, no photos)
-- No photos at all. Each user builds a simple, child-like avatar: **hair style** (short, long, bun, curly, none), **hair colour** (6), **skin tone** (6), **extras** (glasses, beard), **top colour** (6). Live preview while choosing.
+- No photos at all. Each user builds a simple, child-like avatar: **hair style** (short, long, bun, curly, none), **hair colour** (6), **skin tone** (6), **facial hair** (none, stubble, beard; drawn in the hair colour), **glasses**, **top colour** (6). Live preview while choosing.
 - Others only ever see the avatar. It is enough to spot someone in a restaurant ("look out for the red hair and green top").
 - The person you are waiting for is shown greyed out until they say yes.
 - Reachable from the Profile tab and the avatar at the top of the Today screen.
@@ -42,15 +42,23 @@ One person, one place, one time nearby. When both say yes, the table is set.
 | # | Screen | Purpose | Key elements |
 |---|---|---|---|
 | 0 | Add to home screen | First start: install the PWA so notifications work | iPhone/Android switch, 3 steps each (Share → Add to Home Screen → allow notifications), "Done, open the app", "Later (no notifications)" |
-| 0b | Design your avatar | Create the avatar others will see | Live preview, hair style chips, colour swatches (44 px) for hair, skin and top, extras (glasses, beard), "Save avatar" |
+| 0a | Sign in / Create account | Get into the app | Sign in: "Username or email" + password, "Forgot password?" (only with email codes on), "or" → "Sign in with a passkey", "Continue with Google". Create account: tabs Password · Passkey · Google. Footer link switches between the two |
+| 0b | Design your avatar | Create the avatar others will see | Live preview, hair style chips, colour swatches (44 px) for hair, skin and top, facial hair chips (None · Stubble · Beard), glasses, "Save avatar" |
 | 1 | Today | Post your free time | Today/Tomorrow switch, 4 time windows, "near you, walking" with adjustable minutes (5/10/15/20), "Who picks the place?" (I pick / Plan it for me), main button "I'm free today 13:00–14:00", bottom bar Today · Nearby · Profile |
 | 2a | Suggestion (you pick) | Choose the place for a suggested person | Avatar, name, job, topics, shared time; note why you pick; 3 places with walking time for both; "Next one" (skips left) / "Yes, let's eat" |
 | 2a′ | Waiting | After your yes, before theirs | Your avatar, dots, their greyed-out avatar; plan summary; what happens on "no"; Withdraw |
+| 2c | Your seat is open / Looking for company | After opening a seat or starting a search | Icon in the title, your avatar · blinking dots · empty dashed seat (+ or magnifier), three steps with icons (Table created ✓ → Waiting for a guest → Table set), place, Cancel plan |
 | 2b | Finished plan | You only say yes or no | "Lunch with Anna at 13:00?", person, place, time; note who picked ("Anna picked and already said yes" / "we picked") |
 | 3 | Table set | Both said yes (signature moment) | Ticket-style card "Table for two" with both avatars, time, place, "Table set" stamp; Open in maps; ready-made messages; "Lunch done? Tell us how it went"; Cancel (under 30 min counts) |
 | 4 | Free seats nearby | Join someone spontaneously | List of open seats with avatar, name, job, walking time, time; one-tap Join → "You're in" |
 | 5 | Nobody near you yet | Empty state | Simple table drawing, "Be the first", button to post |
 | 6 | After lunch | Private feedback | All good / did not show up / felt like a date attempt / something was off; optional text; "Only our team sees this" |
+
+## Everywhere
+- **Logo:** tapping the plate and "Same Table" goes back to the start screen.
+- **Location dot:** a blinking green dot before "Vienna · Live" while the app has your current location.
+- **Confirmation message:** a short green message slides up after each action ("Table created · GO!Wien · 12:00", "Plan cancelled", "Passkey saved") and disappears after 4 seconds.
+- **Share box:** QR code at the bottom of every page; tapping it shows a large code to scan from another phone.
 
 ## The signature moment ("Table set")
 - **When:** once, the moment both people have said yes.
@@ -60,6 +68,6 @@ One person, one place, one time nearby. When both say yes, the table is set.
 
 ## Still to design
 - Rest of the profile (name, job, topics, same-gender option)
-- Sign in (Apple / Google) and the rest of onboarding
+- Sign in with Apple (needs the paid Apple Developer Program)
 - Notifications ("Anna said yes", "Someone joined your table")
 - Same-gender option in the profile or when posting
