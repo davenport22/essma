@@ -1,6 +1,6 @@
 # Same Table: first thoughts and open questions
 
-Status: updated after the second discussion on 2026-12-12. Points marked **Decided** are agreed for the first version. Everything else is still open.
+Status: updated after the third discussion on 2026-12-12. Points marked **Decided** are agreed for the first version. Everything else is still open.
 
 ## The core idea
 
@@ -19,32 +19,23 @@ Status: updated after the second discussion on 2026-12-12. Points marked **Decid
 | 10 | Which meal | **Any time of day.** Lunch is the obvious main case, but breakfast, dinner and late night are allowed. No meal types in the app, just a time window. |
 | 6 | Registration | **Everyone needs an account.** Sign in with Apple or Google, plus contact details (at least phone or email). **No ID check**, because it is too much friction. |
 | 11 | Business model | **Not now.** |
+| – | Time | **You always give a concrete time window** (for example 13:00–14:00), never just "today". |
+| 2 | Where you eat | **Always a real place, never just an area** ("near Mariahilfer Straße" is too vague to meet). In mode A the app suggests a few places near both people and you pick one. In mode B the app picks the place. |
+| 5 | What you see before yes | Not the district: both people are close by anyway (GPS). You see first name, photo, what they do, topics, the shared time and the suggested place(s) with walking time. Your exact location is never shown. |
 
-## Matching or posting: leaning towards simple matching (please confirm)
+## How you find someone: two modes plus joining (Decided)
 
-This was the main question in the discussion: more control (browse posts and choose) or less effort (the app tells you who you are eating with).
+Both modes start the same way: you set a **time window** today and the app uses your GPS to look **nearby**.
 
-The discussion ended with "do the simple one". **Our reading:**
-1. You set **when** you are free today (time window) and **where** (area).
-2. The app finds **one** person nearby with an overlapping window and suggests: "Anna, 12:30, near Mariahilfer Straße. Lunch together?"
-3. **Both** tap yes or no. Only if both say yes is the lunch on.
-4. If one says no, the app looks for the next person.
+- **A. Suggest someone, I pick the place:** the app suggests one person whose time overlaps. You see the person and **3 places** close to both of you, pick one, and say yes or no.
+- **B. Plan it all for me:** the app picks the person **and** the place. You only say yes or no.
+- **Joining (tables nearby):** you see people near you who still have a free seat and tap "Ask to join". The other person decides. Someone who has already started can tick "join for coffee OK".
 
-That keeps effort low and still gives each person a yes/no, but no browsing.
-Browsing a feed and asking to join (the "I'm in the area and hungry" case) could come later.
+In every case both people say yes before the meal is on.
 
-**To confirm:** is that what "the simple one" means, or did you mean browsing a list of posts?
+UI mock-up of this flow (5 phone screens, clickable, kept outside the repo): https://claude.ai/artifact/5a7yoJVywEEJG3yN91enaQ
 
 ## Still open
-
-### 2. Where do you eat?
-- a) Each person sets only an area, and the app suggests a restaurant in between
-- b) The person who posted names the restaurant
-- c) The two people agree on a place in a short chat after both say yes
-
-### 5. Location and privacy
-- GPS is used to find people nearby. What does the other person see before both say yes?
-- Proposal: only the district or a rough area. The exact place is shown only once both have said yes.
 
 ### 7. Keeping it from feeling like dating (marked as important)
 Ideas to decide on:
@@ -66,7 +57,7 @@ This means: once both people have said yes, can they send messages to each other
 - One district in Vienna, or one company, campus or co-working space. Not yet discussed.
 
 ## Handover
-- **Changed in this update:** decisions on 1, 3, 4, 6 (registration), 10 and 11 added. "Matching vs. posting" written up as our reading of "the simple one", which still needs confirming.
-- **Unresolved:** confirm simple matching; questions 2, 5, 7, 8, 9 and the rest of 6.
-- **Outdated:** the README still describes dinner, a fixed restaurant and browsing. Update it once matching is confirmed.
-- **Next action (owner: David and co-founder):** confirm the matching reading and decide 2 (where to eat) and 8 (chat). Claude then updates the README and writes the first user flow: set time and area → get a suggestion → both say yes → meet.
+- **Changed in this update:** decided the time window, real places (2), what you see before yes (5), and the two modes plus joining. Added a link to the first UI mock-up.
+- **Unresolved:** 7 (not dating, marked important), 8 (chat: the mock-up shows ready-made messages only), the rest of 6 (safety), 9 (who goes first).
+- **Outdated:** the README still describes dinner and a single browse flow.
+- **Next action (owner: David and co-founder):** review the mock-up and comment on it. Then decide 7 and 8. Claude then updates the README.
