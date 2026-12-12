@@ -5,7 +5,6 @@ if(imported)replaceCatalogue(imported)
 // All tabs of one browser share the data; each tab is one person. Try it with two tabs.
 import {initial,update,learnPlaces} from './model.mjs'
 import {fetchMissing,lookFor} from './live-places.mjs'
-import {centre} from './places.mjs'
 
 const key='same-table-pilot'
 let id=sessionStorage.getItem(key+'-me')
@@ -15,7 +14,7 @@ const load=()=>JSON.parse(localStorage.getItem(key)||'null')||initial()
 // Live places around this person, straight from OpenStreetMap's Overpass API.
 async function live(body){
   const s=load()
-  return fetchMissing(s,lookFor(s,id,body,centre))
+  return fetchMissing(s,lookFor(s,id,body))
 }
 function run(body){
   const state=load()

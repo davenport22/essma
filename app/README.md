@@ -77,8 +77,8 @@ Without a key the review is switched off. `node app/review.mjs` does the same fo
 
 ## Location, offline and updates
 
-- **GPS:** until someone shares a location, the app uses Stephansplatz and says so. After one
-  tap on "Use my location", the app refreshes the position each time it opens (at most every
+- **GPS:** the app needs the real location. Until someone shares it, the home screen only asks
+  for it: no seats, no cafés, no posting. After one tap on "Share my location", the app refreshes the position each time it opens (at most every
   5 minutes) and only sends it when it moved more than about 200 m. Rounded to about 100 m.
   Phones only allow location on https (Cloudflare) or on the local computer.
 - **Offline and install:** `sw.js` keeps a copy of the app, so it opens without network and
@@ -110,7 +110,7 @@ full holiday and seasonal hours, pedestrian routing, production hosting.
 ## Vienna venues and meal windows
 
 The server and static app share one matching engine. The client rounds coordinates
-before sending them. Reset to Stephansplatz with **Use city centre instead**.
+before sending them. There is no city-centre fallback.
 Each person sets a walking limit. For overlapping windows of at least 30 minutes,
 the engine keeps venues within both limits, uses the intersection of the windows
 for opening hours, then prioritises scheduled-open venues and the shortest maximum

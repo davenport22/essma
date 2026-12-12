@@ -75,6 +75,7 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
 let queue=Promise.resolve()
 const running=new Map(), failed=new Map()
 export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause) {
+  if(!loc) return []
   const tiles=missingTiles(s,loc,now)
   const area=tileOf(loc)
   if(!tiles.length || now-(failed.get(area)||0)<120000) return []
@@ -91,9 +92,9 @@ export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause) {
   queue=job.catch(()=>{})
   return job
 }
-// Where to look for someone: a new location they just shared, their saved one, or the centre.
-export function lookFor(s,id,body,centre) {
+// Where to look for someone: a new location they just shared, or their saved one. None: no search.
+export function lookFor(s,id,body) {
   const loc=body.action==='settings' && body.loc
   if(loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lon)) return loc
-  return s.users?.[id]?.loc || centre
+  return s.users?.[id]?.loc || null
 }
