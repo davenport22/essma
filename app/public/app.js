@@ -53,7 +53,7 @@ async function call(body){
  if(globalThis.STATIC_SITE)throw Error('Loading…')
  const response=await fetch('/api',{signal:globalThis.AbortSignal?.timeout?.(18000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  const next=await response.json()
- if(next.signedOut && !response.ok){state={me:null,signedOut:true};render()}
+ if(next.signedOut && !response.ok){state={me:null,signedOut:true,emailLogin:!!next.emailLogin};render()}
  if(!response.ok)throw Error(next.error)
  return next
 }
@@ -69,7 +69,7 @@ async function performRequest(action='read',data={},silent=false){
  pending=true
  try{
   const next=await call({...data,action,from:start,to:end})
-  $('header small').textContent=label
+  showLabel()
   if(silent && JSON.stringify(next)===JSON.stringify(state))return true
   if(next.signedOut && !state.signedOut){
    page='home'
@@ -90,6 +90,7 @@ async function performRequest(action='read',data={},silent=false){
   if(next.me && action!=='read')lastChange=Date.now()
   if(!silent)dlg.close()
   render()
+  if(!silent)toast(confirmation(action,next))
   return true
  }catch(e){
   if(!state.me && action==='read' && !state.signedOut){
@@ -110,14 +111,127 @@ function saveAvatar(){
  if(state.me)request('profile',{...state.me,look:looks[3]})
  else {dlg.close();$('#avatar').innerHTML=face(looks[3])}
 }
-// Username and password only. No email yet, so a forgotten password cannot be reset.
+// Green dot next to the city while the app has a current location.
+function showLabel(){
+ const live=!!(state.me?.located||guestLocation)
+ $('header small').innerHTML=(live?'<span class="live" role="img" aria-label="Location on"></span>':'')+label
+}
+// Short confirmation after an action, so a tap never ends in silence.
+let toastTimer
+function toast(text){
+ if(!text)return
+ const el=$('#toast')
+ el.innerHTML=icon('check')+escapeText(text)
+ el.className='show'
+ clearTimeout(toastTimer)
+ toastTimer=setTimeout(()=>{el.className=''},4000)
+}
+function confirmation(action,x){
+ const p=x.plan
+ if(action==='post')return p?.status==='open'?`Table created · ${p.place.name} · ${clock(p.start)}`:p?.status==='waiting'?'Search started. We keep looking for you.':''
+ return {join:'You’re in. Table set.',yes:'You said yes',cancel:'Plan cancelled',remove:'Guest removed',profile:'Profile saved',message:'Message sent',feedback:'Thanks. Only our team sees this.',block:'Blocked',
+  'passkey-create':'Passkey saved','passkey-login':'Signed in',login:'Signed in',register:'Account created','email-verify':'Email confirmed','set-password':'Password saved'}[action]||''
+}
+// Passkeys: the phone's Face ID, fingerprint or screen lock instead of a password.
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+const bytes=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+const hasPasskeys=()=>!!globalThis.PublicKeyCredential
+function passkeyError(e){
+ alert(e.name==='NotAllowedError'?'Passkey cancelled or timed out.':e.name==='InvalidStateError'?'This device already has a Same Table passkey.':e.message)
+}
+// New account (username given) or one more passkey for the signed-in account.
+async function createPasskey(username){
+ const o=await call({action:'passkey-options',mode:'create',...(username?{username}:{})})
+ const cred=await navigator.credentials.create({publicKey:{challenge:bytes(o.challenge),rp:{id:o.rpId,name:'Same Table'},
+  user:{id:new TextEncoder().encode(o.userId),name:o.name,displayName:o.name},
+  pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+  authenticatorSelection:{residentKey:'required',userVerification:'required'},attestation:'none',timeout:300000}})
+ const r=cred.response
+ if(!r.getPublicKey?.())throw Error('This browser can’t save passkeys for Same Table. Update it or use Safari or Chrome.')
+ return request('passkey-create',{id:cred.id,clientData:b64(r.clientDataJSON),authData:b64(r.getAuthenticatorData()),
+  publicKey:b64(r.getPublicKey()),alg:r.getPublicKeyAlgorithm()})
+}
+async function signInPasskey(button){
+ button.disabled=true
+ try{
+  const o=await call({action:'passkey-options',mode:'get'})
+  const cred=await navigator.credentials.get({publicKey:{challenge:bytes(o.challenge),rpId:o.rpId,userVerification:'required',timeout:300000}})
+  const r=cred.response
+  if(await request('passkey-login',{id:cred.id,clientData:b64(r.clientDataJSON),authData:b64(r.authenticatorData),signature:b64(r.signature)}))
+   await useGuestLocation()
+ }catch(e){passkeyError(e)}
+ finally{button.disabled=false}
+}
+async function addPasskey(){
+ try{await createPasskey()}catch(e){passkeyError(e)}
+}
+// After a password or email-code sign-in: offer a passkey once.
+async function offerPasskey(){
+ if(!hasPasskeys())return
+ const a=(await call({action:'account'}).catch(()=>({}))).account
+ if(!a || a.passkeys)return
+ modal('Add a passkey',`<p>Next time, sign in with Face ID, fingerprint or your screen lock. Nothing to remember.</p>
+ <button class="primary" onclick="addPasskey()">${icon('key')} Add a passkey</button><button onclick="dlg.close()">Not now</button>`)
+}
+async function afterSignIn(){
+ await useGuestLocation()
+ offerPasskey()
+}
+// Email code in two steps on the same form: send the code, then confirm it.
+async function codeStep(form,extra,done){
+ const f=Object.fromEntries(new FormData(form)),field=form.querySelector('.code'),button=form.querySelector('button.primary')
+ button.disabled=true
+ try{
+  if(field.hidden){
+   await call({action:'email-code',email:f.email,...extra})
+   field.hidden=false
+   field.querySelector('input').required=true
+   field.querySelector('input').focus()
+   button.textContent='Confirm code →'
+   toast('Code sent to '+f.email+'. Check spam too.')
+  }else if(await request('email-verify',{email:f.email,code:f.code}))await done()
+ }catch(e){alert(e.message)}
+ finally{button.disabled=false}
+}
+const codeField='<label hidden class="code">6-digit code from the email<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>'
+const emailField='<label>Email<input name="email" type="email" required maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false"></label>'
+// "Forgot password?": sign in with an email code, then choose a new password.
+function forgotPassword(){
+ modal('Forgot password?',`<form class="stack" id="forgotForm"><p>We email you a code. Sign in with it, then choose a new password.</p>${emailField}${codeField}<button class="primary">Send code →</button></form>`)
+ $('#forgotForm').onsubmit=e=>{e.preventDefault();codeStep(e.target,{},()=>setPassword(false))}
+}
+// The current password is needed unless you signed in during the last 15 minutes.
+function setPassword(current){
+ modal(current?'Change password':'Choose a password',`<form class="stack" id="passwordForm">
+ ${current?'<label>Current password<input name="current" type="password" maxlength="200" autocomplete="current-password"></label>':''}
+ <label>New password<input name="password" type="password" required minlength="12" maxlength="200" autocomplete="new-password"></label>
+ <small>At least 12 characters.</small><button class="primary">Save password</button></form>`)
+ $('#passwordForm').onsubmit=e=>{e.preventDefault();request('set-password',Object.fromEntries(new FormData(e.target)))}
+}
+function addEmail(){
+ modal('Add your email',`<form class="stack" id="emailForm"><p>Sign in on a new phone with a code sent to this address. Other diners never see it.</p>${emailField}${codeField}<button class="primary">Send code →</button></form>`)
+ $('#emailForm').onsubmit=e=>{e.preventDefault();codeStep(e.target,{},()=>{})}
+}
+async function showAccount(){
+ const box=$('#account')
+ const a=(await call({action:'account'}).catch(()=>({}))).account
+ if(!a || !box.isConnected)return
+ box.innerHTML=`<h2>${icon('key')} Sign-in</h2><p>Username <b>${escapeText(a.username)}</b></p>
+ <p>${a.password?`${icon('check')} Password set`:'No password'}</p>
+ <button type="button" onclick="setPassword(${a.password})">${a.password?'Change password':'Set a password'}</button>
+ <p>${a.passkeys?`${icon('check')} Passkey on`:'No passkey yet.'}</p>
+ ${hasPasskeys()?`<button type="button" onclick="addPasskey()">${icon('key')} ${a.passkeys?'Add a passkey on this device':'Add a passkey'}</button>`:''}
+ ${a.google?`<p>${icon('check')} Google connected</p>`:''}
+ ${a.email?`<p>Email <b>${escapeText(a.email)}</b></p>`:a.emailLogin?'<button type="button" onclick="addEmail()">Add your email</button><small>To sign in on a new phone.</small>':''}`
+}
 // R4: only meet people of my own gender. Remembered from the last seat or search.
 let same=false
-let joining=true,guestLocation=null,guestWalk=10,guestSearch=0
+let joining=true,joinMethod='password',guestLocation=null,guestWalk=10,guestSearch=0
 // Guest browsing returns public OSM venues only. Keep the rounded fix in this tab.
 function findNearby(){
  const ticket=++guestSearch
  guestLocation=null
+ showLabel()
  const box=$('#guestPlaces')
  const button=$('#guestGPS')
  const current=()=>ticket===guestSearch && box.isConnected && state.signedOut
@@ -136,6 +250,7 @@ function findNearby(){
   guestLocation={lat:Math.round(coords.latitude*1000)/1000,lon:Math.round(coords.longitude*1000)/1000}
   lastFix=Date.now()
   button.disabled=false
+  showLabel()
   guestPlaces()
  },e=>fail(e.code===1?'Allow location for this site in your browser settings, then retry.':'Couldn’t get a GPS fix. Please try again.'),{maximumAge:0,enableHighAccuracy:true,timeout:15000})
 }
@@ -165,6 +280,36 @@ async function useGuestLocation(){
  guestLocation=null
  if(await settings({loc,walk:guestWalk}))store.setItem('gps','on')
 }
+// Google's "G", as its sign-in branding asks.
+const googleLogo='<svg class="symbol" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>'
+const googleButton=()=>`<a class="button method" href="/api/google">${googleLogo} Continue with Google</a>`
+const methodNames={password:'Password',passkey:'Passkey',google:'Google'}
+function joinForm(){
+ const methods=['password',...(hasPasskeys()?['passkey']:[]),...(state.googleLogin?['google']:[])]
+ if(!methods.includes(joinMethod))joinMethod='password'
+ const tabs=methods.length>1?`<div class="tabs days">${methods.map(m=>`<button type="button" aria-pressed="${m===joinMethod}" onclick="joinMethod='${m}';render()">${methodNames[m]}</button>`).join('')}</div>`:''
+ if(joinMethod==='google')return tabs+'<p>Use your Google account. Same Table only receives your email address.</p>'+googleButton()
+ const mail=state.emailLogin,password=joinMethod==='password'
+ return tabs+`<form class="stack" id="join">
+ <label>Username<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9._\\-]+" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+ <small class="hint">3–24 letters, numbers, dots, dashes or underscores. Other diners see your first name, not this.</small>
+ ${mail?emailField:''}
+ ${password?'<label>Password<input name="password" type="password" required minlength="12" maxlength="200" autocomplete="new-password"></label><small class="hint">At least 12 characters.</small>':''}
+ ${mail?codeField:''}
+ <button class="primary">${mail?'Send code →':password?'Create account':icon('key')+' Create account with passkey'}</button>
+ <small>${mail?'We email you a 6-digit code to confirm the address.':password?'We can’t reset passwords yet. Add a passkey later as a backup.':'No password. Your phone signs you in with Face ID, fingerprint or screen lock.'}</small></form>`
+}
+function signInForm(){
+ const others=hasPasskeys()||state.googleLogin
+ return `<form class="stack" id="password">
+ <label>Username or email<input name="username" required maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+ <label>Password<input name="password" type="password" required maxlength="200" autocomplete="current-password"></label>
+ ${state.emailLogin?'<button type="button" class="link forgot" onclick="forgotPassword()">Forgot password?</button>':''}
+ <button class="primary">Sign in</button></form>
+ ${others?'<p class="or"><span>or</span></p>':''}
+ ${hasPasskeys()?`<button type="button" class="method" onclick="signInPasskey(this)">${icon('key')} Sign in with a passkey</button>`:''}
+ ${state.googleLogin?googleButton():''}`
+}
 function signIn(){
  main.innerHTML=`<div class="entry">
  <section class="discover stack">
@@ -174,19 +319,31 @@ function signIn(){
  <small>Browse places without an account. We round your location to about 100 metres. Other diners never see it.</small>
  <div id="guestPlaces" class="stack" role="status"></div>
  </section>
- <form class="stack panel">
- <h2>${joining?'Get a seat':'Welcome back'}</h2>
- <p>${joining?'Create a Same Table account to open a table or join someone nearby.':'Sign in to find a table or check your plans.'}</p><div class="split days"><button type="button" aria-pressed="${joining}" onclick="joining=true;render()">Create account</button><button type="button" aria-pressed="${!joining}" onclick="joining=false;render()">Sign in</button></div>
- <label>Username<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9._\\-]+" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
- <label>Password<input name="password" type="password" required minlength="8" maxlength="200" autocomplete="${joining?'new-password':'current-password'}"></label>
- <small>${joining?'At least 8 characters. We can’t reset passwords yet: if you forget yours, create a new account. Your password manager can remember it.':'Forgot your password? We can’t reset it yet. Create a new account instead.'}</small>
- <button class="primary">${joining?'Create account →':'Sign in →'}</button></form></div>`
+ <div class="stack panel account-access">
+ <p class="kicker">${joining?'Create account':'Account access'}</p>
+ <h2>${joining?'Join Same Table':'Sign in'}</h2>
+ <p>${joining?'Choose how you sign in. Every account has its own username.':'Continue to your Same Table account.'}</p>
+ ${joining?joinForm():signInForm()}
+ <p class="switch">${joining?'Already registered?':'Need an account?'} <button type="button" class="link" onclick="joining=${!joining};render()">${joining?'Sign in':'Create an account'}</button></p></div></div>`
  if(guestLocation)guestPlaces()
- $('form').onsubmit=async e=>{
+ const join=$('#join'),password=$('#password')
+ if(join)join.onsubmit=async e=>{
+  e.preventDefault()
+  const f=Object.fromEntries(new FormData(e.target))
+  if(state.emailLogin)return codeStep(e.target,{username:f.username,...(f.password===undefined?{}:{password:f.password})},afterSignIn)
+  const submit=e.target.querySelector('button.primary')
+  submit.disabled=true
+  try{
+   if(joinMethod==='password'){if(await request('register',f))await afterSignIn()}
+   else if(await createPasskey(f.username))await useGuestLocation()
+  }catch(error){passkeyError(error)}
+  finally{submit.disabled=false}
+ }
+ if(password)password.onsubmit=async e=>{
   e.preventDefault()
   const submit=e.target.querySelector('button.primary')
   submit.disabled=true
-  if(await request(joining?'register':'login',Object.fromEntries(new FormData(e.target))))await useGuestLocation()
+  if(await request('login',Object.fromEntries(new FormData(e.target))))await afterSignIn()
   submit.disabled=false
  }
 }
@@ -195,7 +352,7 @@ function home(){page='home';render()}
 function myTable(){page='plan';render()}
 function render(){
  $('#waitlist').hidden=!state.signedOut
- $('header small').textContent=label
+ showLabel()
  $('nav').hidden=!state.me
  if(state.signedOut)return signIn()
  if(state.closed){
@@ -212,7 +369,9 @@ function render(){
   ${[['name','First name','Alex'],['job','What you do','Designer'],['topics','Conversation topics','Films, hiking, coffee']].map(([key,title,hint])=>`<label>${title}<input required maxlength="${key==='name'?24:80}" placeholder="${hint}" name="${key}" value="${escapeText(p[key]||'')}"></label>`).join('')}
   <label>Your gender<select name="gender" required><option value="">Choose one</option>${['Woman','Man','Nonbinary'].map(g=>`<option ${g===p.gender?'selected':''}>${g}</option>`).join('')}</select></label>
   ${globalThis.STATIC_SITE?'<small>Demo changes stay in this browser.</small>':''}
-  <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" onclick="installHelp()">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" onclick="if(confirm(\'Sign out? You need your password to sign in again.\'))request(\'logout\')">Sign out</button>'}</form>`
+  <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" onclick="installHelp()">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" onclick="if(confirm(\'Sign out of Same Table on this device?\'))request(\'logout\')">Sign out</button>'}</form>
+  ${p.name && !globalThis.STATIC_SITE?'<div class="panel narrow stack" id="account"></div>':''}`
+  if(p.name && !globalThis.STATIC_SITE)showAccount()
   $('form').onsubmit=e=>{
    e.preventDefault()
    page='home'
@@ -233,7 +392,7 @@ function render(){
  const reach=state.me.walk
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
  const plan=state.plan
- const left=plan?`<div class="panel stack"><h2>${icon('plans')} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" onclick="myTable()">Go to my table →</button></div>`:''
+ const left=plan?`<div class="panel stack"><h2>${icon(marks[plan.status])} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" onclick="myTable()">Go to my table →</button></div>`:''
  main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}
  <div class="layout">${left}<div class="panel stack" ${plan?'hidden':''}><h2>${icon('time')} Your time</h2>
  <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" onclick="setDay('${d}')">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
@@ -373,6 +532,16 @@ async function openSeat(preferred){
  modal('Open a seat',`<strong>${when({start,end})}</strong><small>Your gender · ${state.me.gender} <button class="link" onclick="dlg.close();$('#hostGender').focus()">Change</button></small>${picker(options)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>The first guest to join confirms the meal.</p><button class="primary" onclick="post(venue(),false,$('#late').checked)">Open a seat</button>`)
 }
  const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
+const marks={open:'coffee',waiting:'find',proposal:'magic',confirmed:'check'}
+const steps={open:['Table created','Waiting for a guest','Table set'],waiting:['Search started','Finding someone nearby','Table set'],proposal:['Match found','Both say yes','Table set']}
+function progress(status){
+ return `<ol class="steps">${steps[status].map((t,i)=>`<li${i===1?' aria-current="step"':''}>${icon(['check','time','coffee'][i])}${t}</li>`).join('')}</ol>`
+}
+// You, then the seat across: empty until someone joins, greyed out until they say yes.
+function seatPair(x){
+ const guest=x.person?`<div class="avatar pending">${face(x.person.look)}</div>`:`<div class="avatar empty">${icon(x.status==='waiting'?'find':'plus')}</div>`
+ return `<div class="pair" aria-hidden="true"><div class="avatar">${face(state.me.look)}</div><span class="dots"><i></i><i></i><i></i></span>${guest}</div>`
+}
 // Turn a search into an open seat at a café of your choice, same time.
 function pickNow(id,from,to){
  if(!state.nearby.length)return modal('No cafés available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
@@ -401,7 +570,7 @@ function planView(x){
  <div class="row"><button onclick="home()">Back to start</button><button onclick="pickNow('${x.id}',${x.start},${x.end})">Pick a café now instead</button></div>`
  const actions=`<div class="row"><button onclick="if(confirm('Cancel this plan?'))act('cancel','${x.id}')">Cancel plan</button>${x.removable?`<button class="link" onclick="if(confirm('Remove your guest? The seat opens again.'))act('remove','${x.id}')">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
-  main.innerHTML=`<div class="panel narrow stack"><h2>${titles[x.status]}</h2>${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`
+  main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`
   return
  }
  // Walking directions in Google Maps (app or web) by the place's name; OpenStreetMap as an alternative.
@@ -425,6 +594,9 @@ function feedback(){
  if(!p)return ''
  return `<div class="panel narrow stack"><h2>How was your meal with ${escapeText(p.person.name)}?</h2><small>Private. ${escapeText(p.person.name)} never sees it. Our team reviews reports.</small><input id="note" maxlength="400" placeholder="Optional note">${['All good','Did not show up','Unwanted flirting','Something felt off'].map((t,i)=>`<button onclick="act('feedback','${p.id}',{code:${i},note:$('#note').value})">${t}</button>`).join('')}</div>`
 }
+// Google sign-in comes back to /?error=… when it did not work.
+const returned=globalThis.location?.search && new URLSearchParams(location.search).get('error')
+if(returned){history.replaceState(null,'','/');alert(returned)}
 if(!globalThis.STATIC_SITE)request().then(()=>autoLocate())
 // Ask the server every 3 s while a plan is under way, every 15 s otherwise (free request limit),
 // never while the app is in the background, and at once when it comes back.

@@ -24,7 +24,12 @@ Free plans change; check the limits again before launch and when usage grows.
 ## Update 2026-12-12: pilot runs on Cloudflare only
 
 Decided: the pilot uses **Cloudflare Pages + Pages Functions + D1** (Cloudflare's free SQLite
-database) instead of Supabase, with **username and password** sign-in (no email, no reset).
+database) instead of Supabase. Sign-in (decided 2026-12-12): **password, passkey or Google**,
+all in our own code (WebCrypto for passkeys, Google's code flow with PKCE), plus 6-digit email
+codes through Resend once a domain exists (Cloudflare's own email sending needs the paid Workers
+plan). Codes, not login links: on iPhone a link opens in Safari, which does not share sign-in
+with the app on the home screen. The same risk applies to Google sign-in from the installed
+app; test it on an iPhone before relying on it.
 One provider, free plan, and it fits the pilot code in `app/` (plain JavaScript, SQLite).
 Places load live from OpenStreetMap around each user; no weekly map download.
 Supabase stays the option for later if we need realtime, Google sign-in or push from the database.

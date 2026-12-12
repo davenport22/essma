@@ -3,7 +3,7 @@
 Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](concept-first-thoughts.md) and the UI in [ui-design.md](ui-design.md). IDs are stable: add new ones, don't renumber.
 
 ## Accounts and profile
-- **R1** Users sign up with a **username and password** (decided 2026-12-12). No email for now, so **no password reset**: whoever forgets their password creates a new account. Google, email login and Apple later. No ID check.
+- **R1** Users sign up with a username and choose **password, passkey** (Face ID, fingerprint or screen lock) **or Google** (decided 2026-12-12). Sign-in with username or email. Once the project has a domain, sign-up confirms the **email with a 6-digit code**, and "Forgot password?" works with an email code. Apple later. No ID check.
 - **R2** Profile: first name, self-designed avatar, what you do, 2–3 conversation topics, self-declared gender. No age, no looks, no ratings.
 - **R3** Avatar: **no photo at all.** Each user designs a simple drawn avatar on the phone by choosing hair style, hair colour, skin tone, extras (glasses, beard) and top colour. It can be changed any time. Other users only see this avatar.
 - **R4** Same-gender option: a user can choose to be matched with or joined by people of their own (self-declared) gender only. Gender can be edited before posting.

@@ -6,8 +6,10 @@ Run from the repository root with Node 22.5 or newer (tested on 22 and 26). No p
 node app/server.mjs
 ```
 
-Open [Same Table](http://127.0.0.1:4173/) in a normal window and
-[Same Place](http://127.0.0.1:4173/same-place) in a private window.
+Open [Same Table](http://localhost:4173/) in a normal window and
+[Same Place](http://localhost:4173/same-place) in a private window.
+Use `localhost`, not `127.0.0.1`: browsers refuse passkeys on an IP address.
+Start with `LOCAL_MAIL=1 node app/server.mjs` to try email codes; the server prints each code.
 Both use the same plate artwork, Vienna cafés and database. The second URL
 previews alternate branding only. Use different browser profiles for different people.
 
@@ -58,17 +60,39 @@ stops the deploy. No map download happens during the build.
 Free-plan limits to watch: 100,000 function requests a day (the open app asks every
 3 seconds, so roughly 80 hours of app use a day), D1 5 million rows read and 100,000
 written a day. Optional variables: `PASSWORD_ITERATIONS` (default 100000; lower it only if
-sign-up fails with a CPU limit error) and `LIVE_PLACES=0`.
+sign-up fails with a CPU limit error) and `LIVE_PLACES=0`. Email codes need the secrets
+`RESEND_API_KEY` and `MAIL_FROM` (for example `Same Table <hello@your-domain>`), which work
+only once a domain is verified in Resend. Google sign-in needs `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` from a Google Cloud OAuth client (type web application, redirect URI
+`https://<site>/api/google`; add `http://localhost:4173/api/google` to try it locally with the
+same variables). Without these secrets the matching buttons stay hidden.
 
 A browser-only demo without a database is still possible: `node app/build-static.mjs out --demo`
 (data stays in one browser; two tabs = two people).
 
 ## Accounts
 
-Username and password only (no email yet). Passwords are stored as PBKDF2-SHA256 hashes with
-a random salt; a session cookie lasts 180 days. Ten wrong passwords lock sign-in for 15 minutes.
-A forgotten password cannot be reset: the person creates a new account. Known gap: someone
-whose account was closed (R26) can sign up again under a new name.
+Three ways in, each with its own username: **password**, **passkey** or **Google**.
+- **Password:** at least 12 characters, PBKDF2-SHA256. Sign in with username or email.
+  Ten wrong tries lock sign-in for 15 minutes. A new password needs the current one or a
+  sign-in in the last 15 minutes.
+- **Passkey:** Face ID, fingerprint or screen lock, synced by iCloud Keychain or Google
+  Password Manager. The server checks passkeys itself with WebCrypto (ES256 and RS256, no
+  attestation, no package). After a password sign-in the app offers to add one.
+- **Google:** code flow with PKCE, no Google script on our pages. Same Table asks only for
+  `openid email`. A Google account with a confirmed email joins an account that already
+  confirmed that address; otherwise it gets a new account and a username made from the email.
+
+With email on, sign-up first confirms the address with a 6-digit code (10 minutes, five tries,
+one code a minute per address). "Forgot password?" signs in with a code and then asks for a
+new password. The code answer never reveals whether an address has an account. Without email
+a forgotten password cannot be reset; a passkey added in the profile is the backup.
+A session cookie lasts 180 days.
+
+Passkeys belong to the web address. Moving to an own domain later needs the new address
+listed in `/.well-known/webauthn` on the old one (related origins; Chrome 128+, Safari 18+),
+or people add a new passkey after signing in with an email code. Known gap: someone whose
+account was closed (R26) can sign up again under a new name.
 
 ## Live places
 
@@ -103,8 +127,8 @@ Without a key the review is switched off. `node app/review.mjs` does the same fo
 
 ## Scope
 
-The local development server is loopback only. Use sample data locally. Sign in with a username and
-password (see Accounts). The server stores
+The local development server is loopback only. Use sample data locally. Sign in with a
+password or a passkey (see Accounts). The server stores
 the local pilot state in meals.sqlite in the app directory. Set DB to a
 separate file or :memory: to change this. The whole state is one transactional
 record for small local trials. It has no automated retention or backup.
@@ -118,7 +142,8 @@ full size, map link, six quick messages), hidden points for late cancels, no-sho
 and removals, five points in 30 days close the account, blocking, private feedback,
 install guide on first start, reminder banner and notifications while the page is open.
 
-Not yet: Google or email login (R1), Web Push in the background (R35), email (R37),
+Not yet: email codes in production (they need a domain), Google login in production (needs
+the OAuth client), Apple login (R1), Web Push in the background (R35), email (R37),
 full holiday and seasonal hours, pedestrian routing.
 
 ## Vienna venues and meal windows

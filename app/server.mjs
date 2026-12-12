@@ -1,29 +1,44 @@
 import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {handleApi,store,sqliteDb,sessionDays} from './api.mjs'
+import {handleApi,googleRoute,store,sqliteDb,sessionDays} from './api.mjs'
 
 if(process.env.DB!==':memory:' || import.meta.main)await import('./load-places.mjs')
 const db=new DatabaseSync(process.env.DB || new URL('./meals.sqlite',import.meta.url))
 const st=store(sqliteDb(db))
 await st.init()
-const types={'waitlist.svg':'image/svg+xml','waitlist.html':'text/html','waitlist.js':'text/javascript','index.html':'text/html','style.css':'text/css','ui.js':'text/javascript',
+const types={'app-qr.svg':'image/svg+xml','waitlist.html':'text/html','waitlist.js':'text/javascript','index.html':'text/html','style.css':'text/css','ui.js':'text/javascript',
   'app.js':'text/javascript','plate.svg':'image/svg+xml','manifest.webmanifest':'application/manifest+json',
   'sw.js':'text/javascript','review.html':'text/html','review.js':'text/javascript',
   'icon-192.png':'image/png','icon-512.png':'image/png','apple-touch-icon.png':'image/png'}
+// Local testing with LOCAL_MAIL=1: email codes are printed here instead of being sent.
+const localMail=process.env.LOCAL_MAIL==='1' ? async(to,subject,text)=>console.log(`Mail to ${to}: ${subject}\n${text}`) : null
+// Google sign-in locally: the same OAuth client with redirect URI http://localhost:<port>/api/google.
+const google=process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ?
+  {id:process.env.GOOGLE_CLIENT_ID,secret:process.env.GOOGLE_CLIENT_SECRET} : null
+const sessionCookie=session=>'session='+session+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(session?sessionDays*86400:0)
 export async function handle(req,res,port) {
   res.setHeader('Cache-Control','no-store')
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; script-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-  const host='127.0.0.1:'+port
-  if(req.headers.host!==host) return res.writeHead(403).end()
+  // localhost too: browsers refuse passkeys on an IP address.
+  const host=req.headers.host
+  if(host!=='127.0.0.1:'+port && host!=='localhost:'+port) return res.writeHead(403).end()
   if(req.method==='GET' && req.url==='/same-place'){
     const html=readFileSync(new URL('./public/index.html',import.meta.url),'utf8')
     res.setHeader('Content-Type','text/html; charset=utf-8')
     return res.end(html.replaceAll('Same Table','Same Place')
       .replace('<link rel="manifest" href="manifest.webmanifest">',''))
   }
-  const file=req.url==='/'?'index.html':req.url==='/waitlist'?'waitlist.html':req.url.slice(1)
+  if(req.method==='GET' && req.url.split('?')[0]==='/api/google') {
+    const saved=req.headers.cookie?.match(/(?:^|; *)google=([A-Za-z0-9._-]+)/)?.[1]
+    const out=await googleRoute(st,new URL(req.url,'http://'+host),saved,{origin:'http://'+host,google})
+    res.setHeader('Set-Cookie',['google='+out.state+'; HttpOnly; SameSite=Lax; Path=/api/google; Max-Age='+(out.state?600:0),
+      ...(out.session?[sessionCookie(out.session)]:[])])
+    return res.writeHead(302,{Location:out.location}).end()
+  }
+  const path=req.method==='GET'?req.url.split('?')[0]:req.url
+  const file=path==='/'?'index.html':path==='/waitlist'?'waitlist.html':path.slice(1)
   if(req.method==='GET' && Object.hasOwn(types,file)) {
     res.setHeader('Content-Type',types[file]+'; charset=utf-8')
     return res.end(readFileSync(new URL('./public/'+file,import.meta.url)))
@@ -38,9 +53,9 @@ export async function handle(req,res,port) {
     if(body.length>4096) return res.writeHead(413).end()
   }
   const token=req.headers.cookie?.match(/(?:^|; *)session=([a-f0-9]{64})(?:;|$)/)?.[1]
-  const out=await handleApi(st,body,token,{live:process.env.LIVE_PLACES!=='0',reviewKey:process.env.REVIEW_KEY||''})
-  if(out.session!==undefined) res.setHeader('Set-Cookie','session='+out.session+
-    '; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(out.session?sessionDays*86400:0))
+  const out=await handleApi(st,body,token,{live:process.env.LIVE_PLACES!=='0',reviewKey:process.env.REVIEW_KEY||'',
+    origin:'http://'+host,mail:localMail,google})
+  if(out.session!==undefined) res.setHeader('Set-Cookie',sessionCookie(out.session))
   res.writeHead(out.status).end(JSON.stringify(out.body))
 }
 if(import.meta.main){
@@ -48,6 +63,6 @@ if(import.meta.main){
   if(process.env.OSM_WEEKLY==='1')(await import('./refresh.mjs')).weekly()
   const server=createServer((req,res)=>handle(req,res,server.address().port))
   server.listen(Number(process.env.PORT||4173),'127.0.0.1',()=>{
-    console.log('http://127.0.0.1:'+server.address().port)
+    console.log('http://localhost:'+server.address().port)
   })
 }

@@ -3,6 +3,33 @@
 import {handleApi,store,d1Db,sessionDays} from '../app/api.mjs'
 
 const ready=new WeakMap()
+// One store per database; the tables are created on the first request.
+export async function open(db) {
+  const st=store(d1Db(db))
+  if(!ready.has(db))ready.set(db,st.init().catch(error=>{
+    ready.delete(db)
+    throw error
+  }))
+  await ready.get(db)
+  return st
+}
+export const sessionCookie=session=>'session='+session+
+  '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+(session?sessionDays*86400:0)
+// Google sign-in: secrets GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET from a Google Cloud OAuth
+// client (web application) with redirect URI https://<site>/api/google. Without them it stays off.
+export const googleClient=env=>env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ?
+  {id:env.GOOGLE_CLIENT_ID,secret:env.GOOGLE_CLIENT_SECRET} : null
+// Email codes go out through Resend once a domain is verified there: secrets RESEND_API_KEY
+// and MAIL_FROM (for example "Same Table <hello@example.at>"). Without them email codes stay off.
+function mailer(env) {
+  if(!env.RESEND_API_KEY || !env.MAIL_FROM) return null
+  return async(to,subject,text)=>{
+    const sent=await fetch('https://api.resend.com/emails',{method:'POST',signal:AbortSignal.timeout(10000),
+      headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({from:env.MAIL_FROM,to:[to],subject,text})}).catch(()=>null)
+    if(!sent?.ok) throw Error('Could not send the email. Try again in a minute.')
+  }
+}
 export async function onRequestPost(context) {
   const {request,env}=context
   const url=new URL(request.url)
@@ -12,16 +39,11 @@ export async function onRequestPost(context) {
   if(!env.DB) return new Response('{"error":"Database not connected."}',{status:500,headers})
   const text=await request.text()
   if(text.length>4096) return new Response(null,{status:413})
-  const st=store(d1Db(env.DB))
-  if(!ready.has(env.DB))ready.set(env.DB,st.init().catch(error=>{
-    ready.delete(env.DB)
-    throw error
-  }))
-  await ready.get(env.DB)
+  const st=await open(env.DB)
   const token=request.headers.get('Cookie')?.match(/(?:^|; *)session=([a-f0-9]{64})(?:;|$)/)?.[1]
   const out=await handleApi(st,text,token,{live:env.LIVE_PLACES!=='0',background:p=>context.waitUntil(p),
-    iterations:Number(env.PASSWORD_ITERATIONS)||100000,reviewKey:env.REVIEW_KEY||''})
-  if(out.session!==undefined) headers['Set-Cookie']='session='+out.session+
-    '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+(out.session?sessionDays*86400:0)
+    iterations:Number(env.PASSWORD_ITERATIONS)||100000,reviewKey:env.REVIEW_KEY||'',
+    origin:url.origin,mail:mailer(env),google:googleClient(env)})
+  if(out.session!==undefined) headers['Set-Cookie']=sessionCookie(out.session)
   return new Response(JSON.stringify(out.body),{status:out.status,headers})
 }

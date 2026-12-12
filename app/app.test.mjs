@@ -32,6 +32,38 @@ const now=Date.parse('2026-12-12T10:00Z')
 const profile={action:'profile',name:'Alex',job:'Artist',topics:'Art, tea',
   gender:'Woman',look:[0,1,2,3,false,true],loc:{lat:48.2085,lon:16.3731}}
 const post={action:'post',start:now+3600000,end:now+7200000,place:null}
+const origin='https://same-table.test'
+// Software passkey, built like a phone's: ES256 key, DER signatures, signed client data.
+const enc=new TextEncoder()
+const b64=b=>Buffer.from(b).toString('base64url')
+const der=raw=>{
+ const int=b=>{let i=0;while(i<31 && b[i]===0)i++;b=[...b.slice(i)];return b[0]&0x80?[0,...b]:b}
+ const r=int(raw.slice(0,32)),s=int(raw.slice(32))
+ return Uint8Array.from([0x30,4+r.length+s.length,2,r.length,...r,2,s.length,...s])
+}
+async function passkey(site=origin){
+ const keys=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])
+ const id=crypto.getRandomValues(new Uint8Array(16))
+ const rp=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(new URL(site).hostname)))
+ const auth=(flags,counter,extra=[])=>Uint8Array.from([...rp,flags,counter>>>24,counter>>16&255,counter>>8&255,counter&255,...extra])
+ const clientData=(type,challenge)=>enc.encode(JSON.stringify({type,challenge,origin:site}))
+ const body=r=>r.body??r
+ return {
+  async signUp(send,username){
+   const options=await send({action:'passkey-options',mode:'create',...(username?{username}:{})}),o=body(options)
+   if(o.error)return options
+   return send({action:'passkey-create',id:b64(id),clientData:b64(clientData('webauthn.create',o.challenge)),
+    authData:b64(auth(0x45,0,[...new Uint8Array(16),0,16,...id])),publicKey:b64(await crypto.subtle.exportKey('spki',keys.publicKey)),alg:-7})
+  },
+  async signIn(send,{counter=0,edit=q=>q}={}){
+   const o=body(await send({action:'passkey-options',mode:'get'}))
+   const data=clientData('webauthn.get',o.challenge),a=auth(0x05,counter)
+   const signed=new Uint8Array([...a,...new Uint8Array(await crypto.subtle.digest('SHA-256',data))])
+   const raw=new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},keys.privateKey,signed))
+   return send(edit({action:'passkey-login',id:b64(id),clientData:b64(data),authData:b64(a),signature:b64(der(raw))}))
+  }
+ }
+}
 function setup(){
   const s=initial()
   const run=(id,q={action:'read'},t=now)=>update(s,id,q,t)
@@ -110,10 +142,10 @@ test('SQLite request handler gives one seat to only one concurrent guest',async(
   }
  }
  const [a,b,c]=[browser(),browser(),browser()]
- assert.deepEqual(await a({action:'read'}),{me:null,signedOut:true})
+ assert.deepEqual(await a({action:'read'}),{me:null,signedOut:true,emailLogin:false,googleLogin:false})
  assert.equal((await a(profile)).signedOut,true)
  let n=0
- for(const client of [a,b,c]){await client({action:'register',username:'guest'+(n++),password:'long enough'});await client(profile)}
+ for(const client of [a,b,c]){await (await passkey('http://127.0.0.1:4173')).signUp(client,'guest'+(n++));await client(profile)}
  const start=Date.parse(new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'})+'T12:00Z')+86400000
  const {plan}=await a({...post,start,end:start+3600000,place:5})
  const join={action:'join',id:plan.id}
@@ -137,6 +169,25 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  await new Promise(resolve=>setImmediate(resolve))
  const main=querySelector('main')
  assert.match(main.innerHTML,/First name/)
+ ctx.PublicKeyCredential=function(){}
+ runInNewContext('state={me:null,signedOut:true,emailLogin:false,googleLogin:false};joining=true;render()',ctx)
+ assert.match(main.innerHTML,/Join Same Table/)
+ assert.match(main.innerHTML,/type="password"/)
+ assert.match(main.innerHTML,/>Passkey</)
+ assert.doesNotMatch(main.innerHTML,/type="email"|Google/)
+ runInNewContext('joinMethod="passkey";render()',ctx)
+ assert.match(main.innerHTML,/Create account with passkey/)
+ assert.doesNotMatch(main.innerHTML,/type="password"/)
+ runInNewContext('joining=false;render()',ctx)
+ assert.match(main.innerHTML,/Username or email/)
+ assert.match(main.innerHTML,/Sign in with a passkey/)
+ assert.doesNotMatch(main.innerHTML,/Forgot password|Continue with Google/)
+ runInNewContext('state.emailLogin=true;state.googleLogin=true;render()',ctx)
+ assert.match(main.innerHTML,/Forgot password/)
+ assert.match(main.innerHTML,/href="\/api\/google"/)
+ runInNewContext('joining=true;joinMethod="password";render()',ctx)
+ assert.match(main.innerHTML,/type="email"/)
+ assert.match(main.innerHTML,/>Google</)
  const run=setup()
  const {id}=run('A',{...post,place:5}).plan
  ctx.snapshot=run('B')
@@ -343,33 +394,196 @@ test('Build makes the API site and the browser demo without any map download',as
   assert.ok(existsSync(join(dir,'demo/live-places.mjs')))
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
-test('Accounts: username and password, no reset, lockout after ten wrong tries',async()=>{
+async function accounts(mail=null){
  const {DatabaseSync}=await import('node:sqlite')
  const {handleApi,store,sqliteDb}=await import('./api.mjs')
- const st=store(sqliteDb(new DatabaseSync(':memory:')))
+ const db=new DatabaseSync(':memory:')
+ const st=store(sqliteDb(db))
  await st.init()
- const call=(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,live:false,iterations:1000})
- assert.equal((await call({action:'register',username:'a',password:'long enough'})).status,400)
- assert.equal((await call({action:'register',username:'alex',password:'short'})).status,400)
- const made=await call({action:'register',username:'Alex',password:'long enough'})
+ const call=(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,live:false,origin,mail,iterations:1000})
+ return {db,st,call}
+}
+test('Passkeys: sign up without a password, sign in, refuse replays, forgeries and cloned keys',async()=>{
+ const {st,call}=await accounts()
+ const phone=await passkey()
+ assert.deepEqual((await call({action:'read'})).body,{me:null,signedOut:true,emailLogin:false,googleLogin:false})
+ assert.equal((await phone.signUp(call,'a')).status,400)
+ const made=await phone.signUp(call,'Alex')
  assert.equal(made.status,200)
  assert.match(made.session,/^[a-f0-9]{64}$/)
  assert.equal(made.body.me,null)
- assert.equal((await call({action:'register',username:'alex',password:'other password'})).body.error,'This username is taken.')
+ assert.equal((await (await passkey()).signUp(call,'alex')).body.error,'This username is taken.')
  assert.equal((await call(profile,made.session)).body.me.name,'Alex')
- const row=await st.account('alex')
- assert.ok(!JSON.stringify(row).includes('long enough'))
+ assert.deepEqual((await call({action:'account'},made.session)).body.account,
+  {username:'alex',email:null,passkeys:1,password:false,google:false,emailLogin:false})
  assert.ok(!(await st.session(made.session)))
- const again=await call({action:'login',username:'alex',password:'long enough'})
+ assert.equal((await call({action:'login',username:'alex',password:''})).body.error,'This account has no password. Sign in with a passkey, Google or an email code.')
+
+ const again=await phone.signIn(call)
  assert.equal(again.body.me.name,'Alex')
+ assert.match(again.session,/^[a-f0-9]{64}$/)
+ // The same signed answer cannot be used twice.
+ let sent
+ await phone.signIn(call,{edit:q=>sent=q})
+ assert.equal((await call(sent)).body.error,'Passkey request expired. Try again.')
+ const forged=await phone.signIn(call,{edit:q=>({...q,signature:b64(der(new Uint8Array(64).fill(7)))})})
+ assert.equal(forged.body.error,'Passkey check failed. Try again.')
+ const evil=Buffer.from(JSON.stringify({type:'webauthn.get',challenge:'x',origin:'https://evil.example'})).toString('base64url')
+ assert.equal((await phone.signIn(call,{edit:q=>({...q,clientData:evil})})).status,400)
+ assert.equal((await (await passkey('https://evil.example')).signIn(call)).status,400)
+ assert.equal((await (await passkey()).signIn(call)).body.error,'This passkey is not registered with Same Table.')
+ // A key that counts must keep counting up.
+ assert.equal((await phone.signIn(call,{counter:5})).status,200)
+ assert.equal((await phone.signIn(call,{counter:3})).body.error,'Passkey check failed. Try again.')
+ assert.equal((await phone.signIn(call,{counter:0})).status,400)
+
  assert.equal((await call({action:'logout'},again.session)).session,'')
  assert.equal((await call({action:'read'},again.session)).body.signedOut,true)
  assert.equal((await call({action:'post',...post},again.session)).status,401)
+ assert.equal((await call({action:'read'},made.session,now+181*86400000)).body.signedOut,true)
+})
+test('Passwords: sign up, sign in, change with the current password or a fresh sign-in',async()=>{
+ const {call}=await accounts()
+ assert.equal((await call({action:'register',username:'sam',password:'too short'})).body.error,'Choose a password with at least 12 characters.')
+ const made=await call({action:'register',username:'Sam',password:'a long passphrase'})
+ assert.match(made.session,/^[a-f0-9]{64}$/)
+ assert.equal((await call({action:'register',username:'sam',password:'another passphrase'})).body.error,'This username is taken.')
+ assert.equal((await call({action:'login',username:'SAM',password:'a long passphrase'})).status,200)
+ // Within 15 minutes of signing in, no current password is needed.
+ assert.equal((await call({action:'set-password',password:'second passphrase'},made.session,now+10*60000)).status,200)
+ const later=now+20*60000
+ assert.equal((await call({action:'set-password',password:'third passphrase'},made.session,later)).body.error,'Your current password is wrong.')
+ assert.equal((await call({action:'set-password',current:'second passphrase',password:'third passphrase'},made.session,later)).status,200)
+ assert.equal((await call({action:'login',username:'sam',password:'second passphrase'},undefined,later)).status,400)
+ assert.equal((await call({action:'login',username:'sam',password:'third passphrase'},undefined,later)).status,200)
+ // A passkey-only account can add a password only right after signing in.
+ const phone=await passkey()
+ const {session}=await phone.signUp(call,'kim')
+ assert.match((await call({action:'set-password',password:'kim passphrase'},session,later)).body.error,/Sign in again/)
+ assert.equal((await call({action:'set-password',password:'kim passphrase'},session)).status,200)
+ assert.equal((await call({action:'login',username:'kim',password:'kim passphrase'})).status,200)
+ assert.equal((await call({action:'register',username:'eve',password:'a long passphrase'},undefined)).status,200)
+ const {call:mailCall}=await accounts(async()=>{})
+ assert.equal((await mailCall({action:'register',username:'eve',password:'a long passphrase'})).body.error,'Confirm your email first.')
+})
+test('Older password accounts: username or email, lockout, passkey added alongside',async()=>{
+ const {db,call}=await accounts()
+ const key=await crypto.subtle.importKey('raw',enc.encode('long enough'),'PBKDF2',false,['deriveBits'])
+ const hash=Buffer.from(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode('salt'),iterations:1000},key,256)).toString('hex')
+ db.prepare("INSERT INTO accounts (username,id,salt,hash,iterations,created,email) VALUES ('alex','old','salt',?,1000,0,'alex@example.com')").run(hash)
+ assert.equal((await call({action:'login',username:'Alex',password:'long enough'})).status,200)
+ const byEmail=await call({action:'login',username:'ALEX@example.com',password:'long enough'})
+ assert.equal(byEmail.status,200)
  for(let i=0;i<10;i++)assert.equal((await call({action:'login',username:'alex',password:'wrong pass'})).status,400)
- assert.match((await call({action:'login',username:'alex',password:'long enough'})).body.error,/15 minutes/)
+ assert.match((await call({action:'login',username:'alex@example.com',password:'long enough'})).body.error,/15 minutes/)
  assert.equal((await call({action:'login',username:'alex',password:'long enough'},undefined,now+16*60000)).status,200)
  assert.equal((await call({action:'login',username:'nobody',password:'long enough'})).body.error,'Wrong username or password.')
- assert.equal((await call({action:'read'},made.session,now+181*86400000)).body.signedOut,true)
+ assert.equal((await call({action:'account'},byEmail.session)).body.account.password,true)
+ const phone=await passkey()
+ assert.equal((await phone.signUp(call)).status,400)
+ const kept=await phone.signUp(q=>call(q,byEmail.session))
+ assert.equal(kept.status,200)
+ assert.equal(kept.session,undefined)
+ assert.deepEqual((await call({action:'account'},byEmail.session)).body.account,
+  {username:'alex',email:'alex@example.com',passkeys:1,password:true,google:false,emailLogin:false})
+ assert.equal((await call({action:'login',username:'alex',password:'long enough'},undefined,now+16*60000)).status,200)
+ assert.equal((await phone.signIn(call)).status,200)
+})
+test('Google sign-in: PKCE, state check, new account, linked by a confirmed email only',async()=>{
+ const {db,st,call}=await accounts()
+ const {googleRoute}=await import('./api.mjs')
+ const google={id:'client.apps.googleusercontent.com',secret:'client secret'}
+ const route=(url,cookie,get)=>googleRoute(st,new URL(origin+url),cookie,{origin,google,now,get})
+ assert.match((await googleRoute(st,new URL(origin+'/api/google'),undefined,{origin,google:null,now})).location,/^\/\?error=/)
+ const start=await route('/api/google')
+ const auth=new URL(start.location),[state,verifier]=start.state.split('.')
+ assert.equal(auth.origin,'https://accounts.google.com')
+ assert.equal(auth.searchParams.get('redirect_uri'),origin+'/api/google')
+ assert.equal(auth.searchParams.get('state'),state)
+ assert.equal(auth.searchParams.get('code_challenge'),b64(await crypto.subtle.digest('SHA-256',enc.encode(verifier))))
+ assert.equal(auth.searchParams.has('client_secret'),false)
+ let claims,sent
+ const get=async(url,init)=>{
+  assert.equal(url,'https://oauth2.googleapis.com/token')
+  sent=Object.fromEntries(init.body)
+  return {ok:true,json:async()=>({id_token:'e30.'+b64(enc.encode(JSON.stringify(claims)))+'.sig'})}
+ }
+ const back=s=>route('/api/google?code=c0de&state='+s,start.state,get)
+ const who=async out=>(await call({action:'account'},out.session)).body.account
+ claims={iss:'https://accounts.google.com',aud:google.id,sub:'111',email:'Dana@gmail.com',email_verified:true,exp:now/1000+600}
+ assert.match((await back('wrong')).location,/expired/)
+ assert.match((await route('/api/google?code=c0de&state='+state,undefined,get)).location,/expired/)
+ assert.match((await route('/api/google?error=access_denied&state='+state,start.state,get)).location,/cancelled/)
+ const first=await back(state)
+ assert.equal(first.location,'/')
+ assert.equal(sent.code_verifier,verifier)
+ assert.equal(sent.client_secret,'client secret')
+ assert.deepEqual(await who(first),{username:'dana',email:'dana@gmail.com',passkeys:0,password:false,google:true,emailLogin:false})
+ assert.equal((await who(await back(state))).username,'dana')
+ for(const bad of [{aud:'other'},{iss:'https://evil.example'},{exp:now/1000-1}]){
+  claims={...claims,...bad}
+  assert.match((await back(state)).location,/failed/)
+  claims={iss:'https://accounts.google.com',aud:google.id,sub:'111',email:'Dana@gmail.com',email_verified:true,exp:now/1000+600}
+ }
+ db.prepare("INSERT INTO accounts (username,id,salt,hash,iterations,created,email) VALUES ('sam','sam','','',0,0,'sam@example.com')").run()
+ claims={...claims,sub:'333',email:'sam@example.com',email_verified:false}
+ assert.deepEqual(await who(await back(state)),{username:'diner',email:null,passkeys:0,password:false,google:true,emailLogin:false})
+ claims={...claims,sub:'222',email_verified:true}
+ assert.equal((await who(await back(state))).username,'sam')
+})
+test('Email codes confirm the address, sign in on a new phone and never reveal who has an account',async()=>{
+ let mails=[],down=false
+ const {call}=await accounts(async(to,subject,text)=>{
+  if(down)throw Error('Could not send the email. Try again in a minute.')
+  mails.push({to,subject,code:text.match(/\b\d{6}\b/)?.[0]})
+ })
+ const last=()=>mails.at(-1)
+ assert.equal((await call({action:'read'})).body.emailLogin,true)
+ assert.equal((await (await passkey()).signUp(call,'dana')).body.error,'Confirm your email first.')
+ assert.equal((await call({action:'email-code',email:'not an email',username:'dana'})).status,400)
+ assert.deepEqual((await call({action:'email-code',email:' Dana@Example.com',username:'Dana'})).body,{sent:true})
+ assert.equal(last().to,'dana@example.com')
+ assert.match(last().subject,/Confirm/)
+ assert.match((await call({action:'email-code',email:'dana@example.com',username:'dana'})).body.error,/Wait a minute/)
+ assert.equal((await call({action:'email-verify',email:'dana@example.com',code:'000000'===last().code?'111111':'000000'})).body.error,'Wrong or expired code.')
+ const made=await call({action:'email-verify',email:'dana@example.com',code:last().code})
+ assert.match(made.session,/^[a-f0-9]{64}$/)
+ assert.deepEqual((await call({action:'account'},made.session)).body.account,
+  {username:'dana',email:'dana@example.com',passkeys:0,password:false,google:false,emailLogin:true})
+ // With a password: checked before the mail goes out, saved once the code is confirmed.
+ assert.equal((await call({action:'email-code',email:'lee@example.com',username:'lee',password:'short'})).status,400)
+ await call({action:'email-code',email:'lee@example.com',username:'lee',password:'a long passphrase'})
+ await call({action:'email-verify',email:'lee@example.com',code:last().code})
+ assert.equal((await call({action:'login',username:'lee@example.com',password:'a long passphrase'})).status,200)
+ assert.equal((await call({action:'email-verify',email:'dana@example.com',code:last().code})).status,400)
+
+ // Signing up again with a taken address quietly sends a sign-in code instead.
+ const later=now+2*60000
+ assert.deepEqual((await call({action:'email-code',email:'dana@example.com',username:'other'},undefined,later)).body,{sent:true})
+ assert.match(last().subject,/sign-in/)
+ const back=await call({action:'email-verify',email:'dana@example.com',code:last().code},undefined,later)
+ assert.equal((await call({action:'account'},back.session,later)).body.account.username,'dana')
+ // Unknown address: same answer, a mail without a code, nothing to confirm.
+ assert.deepEqual((await call({action:'email-code',email:'nobody@example.com'},undefined,later)).body,{sent:true})
+ assert.equal(last().code,undefined)
+ // Five wrong guesses end the code; an old code expires after 10 minutes.
+ const t=now+4*60000
+ await call({action:'email-code',email:'dana@example.com'},undefined,t)
+ const code=last().code
+ for(let i=0;i<5;i++)await call({action:'email-verify',email:'dana@example.com',code:code==='123456'?'654321':'123456'},undefined,t)
+ assert.equal((await call({action:'email-verify',email:'dana@example.com',code},undefined,t)).status,400)
+ await call({action:'email-code',email:'dana@example.com'},undefined,t+2*60000)
+ assert.equal((await call({action:'email-verify',email:'dana@example.com',code:last().code},undefined,t+13*60000)).status,400)
+
+ // Adding an email to an account made with a passkey; someone else's address is refused.
+ const phone=await passkey()
+ const p=await phone.signUp(q=>call(q,made.session))
+ assert.equal(p.status,200)
+ assert.equal((await call({action:'email-code',email:'dana@example.com'},made.session,t+20*60000)).body.error,'This is already your email.')
+ down=true
+ assert.equal((await call({action:'email-code',email:'new@example.com'},made.session,t+20*60000)).status,400)
+ down=false
+ assert.deepEqual((await call({action:'email-code',email:'new@example.com'},made.session,t+20*60000)).body,{sent:true})
 })
 test('Cloudflare function with D1: sign up, open a seat, one concurrent join wins',async()=>{
  const {DatabaseSync}=await import('node:sqlite')
@@ -379,7 +593,7 @@ test('Cloudflare function with D1: sign up, open a seat, one concurrent join win
  const D1={prepare:sql=>({bind:(...p)=>({
   first:async()=>db.prepare(sql).get(...p)??null,
   run:async()=>({meta:{changes:Number(db.prepare(sql).run(...p).changes)}})})})}
- const env={DB:D1,LIVE_PLACES:'0',PASSWORD_ITERATIONS:'1000'}
+ const env={DB:D1,LIVE_PLACES:'0'}
  function phone(){
   let cookie=''
   return async data=>{
@@ -396,7 +610,7 @@ test('Cloudflare function with D1: sign up, open a seat, one concurrent join win
  assert.equal(bad.status,403)
  const [a,b,c]=[phone(),phone(),phone()]
  let n=0
- for(const p of [a,b,c]){await p({action:'register',username:'cf'+(n++),password:'long enough'});await p(profile)}
+ for(const p of [a,b,c]){await (await passkey('https://same-table.pages.dev')).signUp(p,'cf'+(n++));await p(profile)}
  const start=Date.parse(new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'})+'T12:00Z')+86400000
  const {plan}=await a({...post,start,end:start+3600000,place:5})
  const answers=await Promise.all([b({action:'join',id:plan.id}),c({action:'join',id:plan.id})])
@@ -447,9 +661,9 @@ test('Team review needs the key, lists reports and points, and closes an account
  const st=store(sqliteDb(new DatabaseSync(':memory:')))
  await st.init()
  const reviewKey='k'.repeat(32)
- const call=(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,live:false,iterations:1000,reviewKey})
- const a=(await call({action:'register',username:'host',password:'long enough'})).session
- const b=(await call({action:'register',username:'guest',password:'long enough'})).session
+ const call=(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,live:false,origin,reviewKey})
+ const a=(await (await passkey()).signUp(call,'host')).session
+ const b=(await (await passkey()).signUp(call,'guest')).session
  await call({...profile,name:'Host'},a); await call({...profile,name:'Guest'},b)
  const {plan}=(await call({...post,place:5},a)).body
  await call({action:'join',id:plan.id},b)
@@ -562,7 +776,7 @@ test('Live API ignores fixtures, asks for coordinates, and shares only real venu
    {type:'node',id:729082,lat:48.2551,lon:16.4101,tags:{name:'Outside',amenity:'restaurant'}}
   ]})}
  }
- const call=async(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,iterations:1000,live:true,get,background:p=>jobs.push(p)})
+ const call=async(q,token,t=now)=>handleApi(st,JSON.stringify(q),token,{now:t,origin,live:true,get,background:p=>jobs.push(p)})
  const q={action:'nearby',loc:profile.loc,walk:10,from:post.start,to:post.end}
  assert.equal((await call({action:'nearby'})).status,400)
  assert.equal(calls.length,0)
@@ -581,7 +795,7 @@ test('Live API ignores fixtures, asks for coordinates, and shares only real venu
  const id=venueId({name:'Real response',osm:'node/729081',...profile.loc})
  const sessions=[]
  for(const username of ['owner','guest']){
-  const {session}=await call({action:'register',username,password:'long enough'})
+  const {session}=await (await passkey()).signUp(call,username)
   sessions.push(session)
   assert.equal((await call(profile,session)).body.nearby[0].i,id)
  }
