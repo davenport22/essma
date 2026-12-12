@@ -4,8 +4,8 @@ const hairNames=['long','short','curly','','no'],hairColours=['dark brown','aubu
 const topNames=['green','blue','gold','red','purple','navy']
 // Words for the drawn avatar, so people can spot each other in a busy café.
 function describe(a){
- const [style,h,,c,glasses,beard]=a
- return [style===4?'no hair':style===3?`${hairColours[h]} hair in a bun`:`${hairNames[style]} ${hairColours[h]} hair`,glasses&&'glasses',beard&&'a beard',`a ${topNames[c]} top`].filter(Boolean).join(', ')
+ const [style,h,,c,glasses,beard,stubble]=a
+ return [style===4?'no hair':style===3?`${hairColours[h]} hair in a bun`:`${hairNames[style]} ${hairColours[h]} hair`,glasses&&'glasses',beard?'a beard':stubble&&'stubble',`a ${topNames[c]} top`].filter(Boolean).join(', ')
 }
 const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function modal(title,html){
@@ -33,7 +33,7 @@ const hairs=['#352a29','#9c4729','#d49a46','#a7aaab','#70452e','#211e23']
 const skins=['#ffe0bd','#efb28c','#c78b62','#945835','#603925','#43271f']
 const shirts=['#286b61','#376493','#e3a32b','#be593e','#815282','#263451']
 function face(a){
- const [style,h,s,c,glasses,beard]=a
+ const [style,h,s,c,glasses,beard,stubble]=a
  const hair=hairs[h],skin=skins[s]
  const cuts=[
  'M21 57Q13 17 45 16Q85 14 79 58L72 48Q61 44 59 30Q49 46 27 44L25 57Z',
@@ -51,6 +51,7 @@ function face(a){
  <path d="M25 51Q13 44 18 58Q20 64 26 62Q29 78 49 79Q69 80 74 62Q83 63 83 54Q82 48 75 51Q76 18 50 19Q22 20 25 51Z" fill="${skin}"/>
  ${style===4?'':'<path d="'+cuts[style]+'" fill="'+hair+'"/>'}
  ${beard?'<path d="M26 56Q32 69 44 64Q50 61 57 65Q70 69 75 54Q75 81 50 81Q24 80 26 56" fill="'+hair+'"/>':''}
+ ${stubble && !beard?'<path stroke="none" fill="'+hair+'" opacity=".2" d="M26 56Q32 69 44 64Q50 61 57 65Q70 69 75 54Q74 77 50 79Q27 78 26 56"/><path fill="none" stroke="'+hair+'" stroke-width="1.5" stroke-dasharray="0 2.6" opacity=".8" d="M28 61Q32 73 43 76Q50 77.5 57 76Q68 73 72 61M32 67Q38 75.5 50 76M68 67Q62 75.5 50 76M42 63Q50 60.5 58 63"/>':''}
  <g fill="#382e2a"><circle cx="37" cy="53" r="1.7"/><circle cx="63" cy="53" r="1.7"/></g>
  <g fill="none"><path d="M31 46q5-3 10-1M59 45q5-2 10 1M50 54l-2 6 4 1"/>
  <path d="M43 66q7 7 14 0" stroke="${beard?'#fff5de':'#532e29'}"/>
@@ -69,7 +70,9 @@ function editFace(){
  modal('Design your avatar',`<div id="sketch"><div id="preview"></div><small>Help your guest spot you across the café. Only your drawing is shown.</small></div>
  ${groups.map(([label,options,palette],k)=>`<div role="group" aria-label="${label}"><strong>${label}</strong>
  <div class="features" id="look${k}">${options.map((t,j)=>`<button aria-label="${t}" title="${t}" aria-pressed="${draftLook[k]===j}" onclick="chooseFeature(${k},${j})" ${palette?'class="tone" style="--tone:'+palette[j]+'"':''}>${palette?'':t}</button>`).join('')}</div></div>`).join('')}
- <div class="split">${['Glasses','Beard'].map((t,j)=>`<label class="check"><input type="checkbox" ${draftLook[4+j]?'checked':''} onchange="chooseFeature(${4+j},this.checked)">${t}</label>`).join('')}</div>
+ <div role="group" aria-label="Facial hair"><strong>Facial hair</strong>
+ <div class="features" id="facial">${['None','Stubble','Beard'].map((t,j)=>`<button aria-pressed="${facial(draftLook)===j}" onclick="chooseFacial(${j})">${t}</button>`).join('')}</div></div>
+ <label class="check"><input type="checkbox" ${draftLook[4]?'checked':''} onchange="chooseFeature(4,this.checked)">Glasses</label>
  <button class="primary" onclick="saveAvatar()">Save avatar</button>`)
  dlg.scrollTop=0
  $('#preview').innerHTML=face(draftLook)
@@ -77,6 +80,14 @@ function editFace(){
 function chooseFeature(k,value){
  draftLook[k]=value
  if(k<4)Array.from($('#look'+k).children).forEach((b,j)=>b.setAttribute('aria-pressed',j===value))
+ $('#preview').innerHTML=face(draftLook)
+}
+// Facial hair: 0 none, 1 stubble, 2 beard (stored as the beard and stubble flags).
+const facial=a=>a[5]?2:a[6]?1:0
+function chooseFacial(v){
+ draftLook[5]=v===2
+ draftLook[6]=v===1
+ Array.from($('#facial').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===v))
  $('#preview').innerHTML=face(draftLook)
 }
 function updateAvatar(){$('#portrait').innerHTML=face(looks[3])}

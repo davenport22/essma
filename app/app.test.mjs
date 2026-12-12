@@ -121,6 +121,9 @@ test('Gender filter (R4), block in both directions and cancellation',()=>{
 test('Reject invalid profiles, times and venues',()=>{
  const run=setup()
  assert.throws(()=>run('A',{...profile,look:[99]}))
+ assert.deepEqual(run('A',{...profile,look:[1,0,0,0,false,false,true]}).me.look,[1,0,0,0,false,false,true])
+ assert.throws(()=>run('A',{...profile,look:[1,0,0,0,false,false,'yes']}))
+ assert.throws(()=>run('A',{...profile,look:[1,0,0,0,false,false,true,true]}))
  assert.throws(()=>run('A',{...post,start:now}))
  assert.throws(()=>run('A',{...post,place:99}))
  assert.throws(()=>run('A',{...post,place:13}))

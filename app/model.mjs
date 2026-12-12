@@ -14,7 +14,8 @@ function profile({name,job,topics,gender,look}) {
     check(typeof value === 'string' && value.trim() && value.length <= 80)
   }
   check(name.length <= 24 && ['Woman','Man','Nonbinary'].includes(gender))
-  check(Array.isArray(look) && look.length === 6 &&
+  // [hair style, hair colour, skin, top, glasses, beard, stubble]; older avatars have no stubble value.
+  check(Array.isArray(look) && (look.length === 6 || look.length === 7) &&
     [5,6,6,6].every((n,i)=>Number.isInteger(look[i]) && look[i]>=0 && look[i]<n) &&
     look.slice(4).every(x=>typeof x==='boolean'))
   return {name:name.trim(),job:job.trim(),topics:topics.trim(),gender,look}
