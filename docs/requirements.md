@@ -1,0 +1,58 @@
+# Same Table: requirements (first version)
+
+Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](concept-first-thoughts.md) and the UI in [ui-design.md](ui-design.md). IDs are stable: add new ones, don't renumber.
+
+## Accounts and profile
+- **R1** Users must sign in with Apple or Google and give contact details (phone or email). No ID check.
+- **R2** Profile: first name, drawn avatar, what you do, 2–3 conversation topics, self-declared gender. No age, no looks, no ratings.
+- **R3** Avatar: the user uploads a photo; the app creates a simple drawn avatar from it. Other users only see the drawing. *(Open: photo deletion, redraw, check.)*
+- **R4** Same-gender option: a user can choose to be matched with or joined by people of their own (self-declared) gender only.
+
+## Posting free time
+- **R5** A user posts a free **time window** for **today or tomorrow** (e.g. 13:00–14:00). Any time of day is allowed.
+- **R6** The app uses the device location only to search nearby (default: up to 10 min walk). Other users never see a user's exact location.
+- **R7** When posting, the user chooses "I pick the place" or "Plan it for me".
+- **R8** Every meal is **one-on-one** (two people).
+
+## Matching
+- **R9** The app suggests **one** person nearby whose time window overlaps.
+- **R10** Exactly one person picks the place:
+  - I pick + Plan it for me → I pick
+  - both want to pick → whoever posted first
+  - both "Plan it for me" → the app picks
+- **R11** The picker sees the person and **3 real public places** near both, with walking time for each, picks one and says yes.
+- **R12** The other person then gets the finished plan (person, place, time) and says yes or no.
+- **R13** The meal is confirmed only when **both** said yes.
+- **R14** "No, next one" is limited to **3 per user per day**. A "no" counts toward the skips of the person who said it.
+- **R15** *(Open)* How long the other person has to answer before the picker gets the next suggestion.
+
+## Joining (free seats nearby)
+- **R16** Users see open posts nearby (place, time, avatar, first name, job, walking time).
+- **R17** Tapping **Join** confirms immediately, without host approval. The first person to join gets the seat; the post disappears for everyone else.
+- **R18** A host can tick "join after I've started (e.g. for coffee) is OK".
+- **R19** A host can remove the person who joined; this gives the host a point (R25).
+- **R20** If nobody is nearby, the app shows an empty state that encourages the user to post ("Be the first").
+
+## After both say yes
+- **R21** Both see the confirmation ("Table set") with place, time, map link and both avatars.
+- **R22** No free chat. Only ready-made messages: "I'm here", "Running 5 min late", "Got a table inside", "Need to cancel".
+- **R23** Users can cancel. Cancelling **less than 30 minutes** before the start gives a point.
+
+## Safety and trust
+- **R24** Meals only at public places (restaurants, cafés, canteens).
+- **R25** Hidden points for: no-show, cancelling < 30 min before, host removing a joiner. Users never see points.
+- **R26** **5 points within 30 days removes the account permanently.** No unlock.
+- **R27** Blocking works both ways: blocked users never see each other's posts.
+- **R28** After each meal, private feedback: all good / did not show up / felt like a date attempt / something was off, with optional text. The other person never sees it. No public ratings.
+- **R29** Flags and reports are reviewed by an agent of the operator (a team member, possibly supported by AI), who decides on removal.
+- **R30** Wording never uses dating terms ("match", "date"); the product talks about lunch, meals and tables.
+
+## Quality (non-functional)
+- **R31** Text contrast at least 4.5:1 (3:1 for large or bold text); touch targets at least 44 × 44 px.
+- **R32** Respect the phone's reduced-motion setting; the only larger animation is the "Table set" moment (under 1 s).
+- **R33** Location is processed only to find people and places nearby and is never shown to other users.
+
+## Out of scope for now
+- Business model and payments
+- Group meals (more than two people)
+- Posting further ahead than tomorrow
