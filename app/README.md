@@ -204,6 +204,12 @@ A search stays open until 15 minutes before its start or one hour before its end
 is later. Suggestions start at least 30 minutes ahead when the window allows it. If nobody
 answers in time, both searches go back to waiting and that pair is not suggested again that
 day (R15). Declining a suggestion you never said yes to costs no point.
+"Not this time" is the only way out of a suggestion; after 3 skips a day it ends the
+suggestion instead of looking for the next person (R14).
+Searches and open tables see each other: while searching, the screen lists open tables
+that share at least 30 minutes with the search ("Join instead"), and the start page keeps
+its Join buttons. Joining a table ends your own search. A suggestion or a confirmed plan
+still blocks joining.
 
 Production queries OpenStreetMap at runtime. Optional local imports and the
 browser-only development build are separate from the release package.
