@@ -307,14 +307,18 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
           late:!!q.late,status:place===null?'waiting':'open',messages:[]})
         break
       }
-      case 'join':
-        check(!current() && m && visible(m) && (!q.same || me.gender===users[m.host].gender),
+      case 'join': {
+        // Someone still searching may take an open table instead: the search ends.
+        const own=current()
+        check((!own || own.status==='waiting') && m && visible(m) && (!q.same || me.gender===users[m.host].gender),
           'This seat is unavailable.')
+        if(own) own.status='cancelled'
         m.saved=venues.get(m.place)
         m.guest=id
         delete m.left
         m.status='confirmed'
         break
+      }
       case 'remove':
         // The host takes the seat back and gets a hidden point (R19).
         check(mine && m.host===id && !m.sources && m.guest && m.status==='confirmed')

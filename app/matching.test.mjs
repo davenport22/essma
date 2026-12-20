@@ -248,3 +248,19 @@ test('After 3 skips a day, "Not this time" still ends a suggestion instead of fa
   assert.equal(run('A').plan,null)
   assert.deepEqual(s.points,[])
 })
+
+test('Someone searching sees open tables and can join one; the search ends',()=>{
+  const {s,run}=setup()
+  run('B',post)
+  const search=run('B').plan
+  assert.equal(search.status,'waiting')
+  const table=run('C',{...post,place:5}).plan
+  const seen=run('B')
+  assert.ok(seen.seats.some(x=>x.id===table.id))
+  assert.equal(run('B',{action:'join',id:table.id}).plan.status,'confirmed')
+  assert.equal(s.meals.find(m=>m.id===search.id).status,'cancelled')
+  assert.equal(run('C').plan.status,'confirmed')
+  // A suggestion or a confirmed plan still blocks joining.
+  run('A',{...post,place:6})
+  assert.throws(()=>run('B',{action:'join',id:run('A').plan.id}),/unavailable/)
+})

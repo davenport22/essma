@@ -511,7 +511,7 @@ function render(){
  const reach=state.me.walk
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
  const plan=state.plan
- const left=plan?`<div class="panel stack"><h2>${icon(marks[plan.status])} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" data-action="plans">Go to my table →</button></div>`:''
+ const left=plan?`<div class="panel stack"><h2>${icon(marks[plan.status])} ${titles[plan.status]}</h2>${place(plan)}<p>${plan.status==='waiting'?'You are looking for company. Joining a table below ends your search.':'You have a plan. Cancel it on My table to make a new one or join a seat.'}</p><button class="primary" data-action="plans">Go to my table →</button></div>`:''
  const gpsOn=!locating && store.getItem('gps')==='on'
  // When & where: one compact bar above both columns (hidden while a plan is under way, as before).
  const bar=plan?'':`<section class="panel bar" aria-label="When and where">
@@ -522,14 +522,14 @@ function render(){
  ${genderField('hostGender')}
  <label class="check"><input type="checkbox" ${same?'checked':''} data-action="same">Only people of my gender</label>
  ${gpsMessage?`<small role="status">${gpsMessage}</small>`:''}</div></section>`
- const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Get matched</h2><p>We find one person free at this time near you.</p>
+ const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Find company</h2><p>We find one person free at this time near you.</p>
  <fieldset class="stack"><legend>Who picks the café?</legend>${[[true,'I pick from 3 cafés near us both'],[false,'Choose for us']].map(([value,text])=>
   `<label class="cafe"><input type="radio" name="pick" value="${value}" data-action="pick" ${value===pickCafe?'checked':''}>${text}</label>`).join('')}</fieldset>
  <button class="primary" data-action="find-someone">Find someone · ${clock(start)}–${clock(end)} →</button>
  <ol class="flow"><li>${icon('find')}We look for one person free ${clock(start)}–${clock(end)} within ${reach} min.</li><li>${icon('check')}You both say yes.</li><li>${icon('coffee')}You meet at the café.</li></ol></section>`
  const empty=`No open seats within ${reach} min yet.${plan?'':' Open one at a café below.'}`
  const tables=`<section class="panel stack tables"><h2>${icon('coffee')} Tables & cafés nearby</h2>
- ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<p class="empty">${empty}</p>`}${plan?'':nearbyPanel()}</section>`
+ ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan&&plan.status!=='waiting'?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<p class="empty">${empty}</p>`}${plan?'':nearbyPanel()}</section>`
  main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}${endedCard()}
  ${bar}<div class="layout${seats.length?' seats':''}">${left}${match}${tables}</div>${feedback()}`
 }
@@ -713,6 +713,11 @@ function act(action,id,extra={}){request(action,{id,...extra})}
 function block(x){
  return `<button class="link" data-action="block" data-id="${x.id}">Block</button>`
 }
+// While searching: open tables nearby that share at least 30 minutes with the search. Joining ends the search.
+function openTables(x){
+ const fit=state.seats.filter(t=>(!same||t.person.sameGender) && Math.min(t.end,x.end)-Math.max(t.start,x.start)>=1800000)
+ return fit.length?`<h3>Open tables at your time</h3>${fit.map(t=>`<article class="stack seat">${person(t.person)}${place(t)}<div class="row">${block(t)}<button class="primary" data-action="join" data-id="${t.id}">Join instead →</button></div></article>`).join('')}`:''
+}
 function planView(x){
  const confirmed=x.status==='confirmed'
  let content=''
@@ -724,7 +729,7 @@ function planView(x){
  if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
  if(x.status==='waiting')content=`<p>We’re looking for one person who is free at this time within ${state.me.walk} min of you. As soon as we find someone, ${x.wantsPick?'you pick one of 3 cafés near you both':'we pick a café near you both'}, and you both say yes.</p>
  <small>The search ends at ${clock(Math.max(x.start-900000,x.end-3600000))} if nobody is found. You can leave this screen; we keep looking.</small>
- <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Pick a café now instead</button></div>`
+ <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Pick a café now instead</button></div>${openTables(x)}`
  const actions=`<div class="row">${x.status==='proposal'?'':`<button data-action="cancel" data-id="${x.id}">Cancel plan</button>`}${x.removable?`<button class="link" data-action="remove" data-id="${x.id}">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
   main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`+historyPanel()
