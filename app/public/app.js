@@ -523,7 +523,7 @@ function render(){
  <label class="check"><input type="checkbox" ${same?'checked':''} data-action="same">Only people of my gender</label>
  ${gpsMessage?`<small role="status">${gpsMessage}</small>`:''}</div></section>`
  const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Find company</h2><p>We find one person free at this time near you.</p>
- <fieldset class="stack"><legend>Who picks the café?</legend>${[[true,'I pick from 3 cafés near us both'],[false,'Choose for us']].map(([value,text])=>
+ <fieldset class="stack"><legend>Who picks the café?</legend>${[[true,'I pick · 3 cafés near us both'],[false,'The app picks · closest café for us both']].map(([value,text])=>
   `<label class="cafe"><input type="radio" name="pick" value="${value}" data-action="pick" ${value===pickCafe?'checked':''}>${text}</label>`).join('')}</fieldset>
  <button class="primary" data-action="find-someone">Find someone · ${clock(start)}–${clock(end)} →</button>
  <ol class="flow"><li>${icon('find')}We look for one person free ${clock(start)}–${clock(end)} within ${reach} min.</li><li>${icon('check')}You both say yes.</li><li>${icon('coffee')}You meet at the café.</li></ol></section>`
