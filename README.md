@@ -34,4 +34,4 @@ Can a newcomer post a time window, get matched with someone nearby, and actually
 - Concept, decisions and open questions: [docs/concept-first-thoughts.md](docs/concept-first-thoughts.md)
 - Requirements for the first version: [docs/requirements.md](docs/requirements.md)
 - UI design and screens: [docs/ui-design.md](docs/ui-design.md)
-- Technical architecture (proposal, PWA): [docs/architecture.md](docs/architecture.md)
+- Technical architecture (what is built, PWA on Cloudflare): [docs/architecture.md](docs/architecture.md)

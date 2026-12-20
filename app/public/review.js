@@ -5,11 +5,13 @@ const when=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Europe/Vienna',day
 let key=sessionStorage.getItem('review-key')||''
 async function call(body){
  const res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,key})})
- const data=await res.json()
+ // Cloudflare error pages and empty answers are not JSON.
+ const data=await res.json().catch(()=>null)
  if(!res.ok){
   if(res.status===403){key='';sessionStorage.removeItem('review-key');$('#unlock').hidden=false}
-  throw Error(data.error)
+  throw Error(typeof data?.error==='string'?data.error:'The server isn’t answering right now. Try again in a minute.')
  }
+ if(!data)throw Error('The server isn’t answering right now. Try again in a minute.')
  return data
 }
 function show({people}){

@@ -1,12 +1,15 @@
 import {windowHours} from './hours.mjs'
 import {catalogue,centre,walk,venueId} from './places.mjs'
+import {fallbackTTL} from './live-places.mjs'
 
 export function initial() {
   return {users:{}, meals:[], blocks:[], feedback:[], passes:[], points:[], removed:[]}
 }
 
+// A request the person can fix; the API answers 400 with this message.
+export class Invalid extends Error {}
 function check(ok, message='Check your details.') {
-  if (!ok) throw new Error(message)
+  if (!ok) throw new Invalid(message)
 }
 
 function profile({name,job,topics,gender,look}) {
@@ -26,8 +29,8 @@ function profile({name,job,topics,gender,look}) {
 export function learnPlaces(s,found,now=Date.now()) {
   s.venues??={}; s.tiles??={}
   for(const {tile,rows,partial} of found) {
-    // A partial (fallback) tile is searched again after a day instead of a week.
-    if(tile) s.tiles[tile]=partial ? now-6*24*3600000 : now
+    // A partial (fallback) tile is searched again after an hour instead of a week.
+    if(tile) s.tiles[tile]=partial ? now-7*24*3600000+fallbackTTL : now
     for(const p of rows) {
       try { s.venues[venueId(p)]={name:p.name,lat:p.lat,lon:p.lon,osm:p.osm,...(p.hours?{hours:p.hours}:{})} } catch {}
     }
@@ -42,7 +45,10 @@ function localPlaces(s) {
 export const messageCount=6
 export const walks=[5,10,15,20]
 const minute=60000
+const month=30*24*60*minute
 const day=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'})
+// The next Vienna calendar day, also across clock changes (a day can have 23 or 25 hours).
+const tomorrow=t=>day(Date.parse(day(t)+'T12:00Z')+24*60*minute)
 const pair=(a,b)=>[a,b].sort().join('/')
 const includes=(meal,id)=>meal.host===id || meal.guest===id
 const other=(m,id)=>m.host===id ? m.guest : m.host
@@ -102,24 +108,60 @@ export function close(s,user,why,now=Date.now()) {
   }
 }
 
+// A suggestion starts at least 30 minutes from now (rounded up to 5 minutes), so the other
+// person has 15 minutes to answer before the R15 cut-off, but never so late that less than
+// 30 minutes are left. A search stays open until 15 minutes before its start, or longer
+// while a 30-minute meal still fits after the 30 minutes for replies.
+const soon=now=>Math.ceil((now+30*minute)/(5*minute))*5*minute
+const closes=m=>Math.max(m.start-15*minute,m.end-60*minute)
 function match(s,now,venues,viewer) {
   for(const a of s.meals) {
     if(a.status!=='waiting') continue
     const A=s.users[a.host]
-    let options
+    let options,start,end
     const b=s.meals.find(b=> b!==a && b.status==='waiting' &&
       allows(s.users[a.host],s.users[b.host]) &&
       (a.host===viewer || b.host===viewer) &&
       !s.blocks.includes(pair(a.host,b.host)) &&
       !s.passes.some(p=>p.day===day(now) && p.pair===pair(a.host,b.host)) &&
-      Math.min(a.end,b.end)-Math.max(a.start,b.start)>=30*minute &&
-      (options=nearby(venues,Math.max(a.start,b.start),Math.min(a.end,b.end),A,s.users[b.host]).slice(0,3)).length)
+      (end=Math.min(a.end,b.end))-(start=Math.max(a.start,b.start,Math.min(soon(now),end-30*minute)))>=30*minute &&
+      (options=nearby(venues,start,end,A,s.users[b.host]).slice(0,3)).length)
     if(!b) continue
     const picker=a.pick ? a.host : b.pick ? b.host : null
     a.status=b.status='paired'
-    s.meals.push({id:crypto.randomUUID(),host:a.host,guest:b.host,picker,options,
-      start:Math.max(a.start,b.start),end:Math.min(a.end,b.end),
+    s.meals.push({id:crypto.randomUUID(),host:a.host,guest:b.host,picker,options,start,end,
       place:picker ? null : options[0], yes:[],status:'proposal',messages:[],sources:[a.id,b.id]})
+  }
+}
+
+function expire(s,now) {
+  for(const m of s.meals.filter(active)) {
+    if(m.status==='proposal' && now>=m.start-15*minute) {
+      // R15: both searches go back to waiting and the picker gets the next one, not the same person again today.
+      m.status='expired'
+      s.passes.push({day:day(now),pair:pair(m.host,m.guest)})
+      for(const src of s.meals.filter(x=>m.sources.includes(x.id))) src.status='waiting'
+    } else if(now>=m.end) m.status=m.status==='confirmed'?'done':'expired'
+  }
+  for(const m of s.meals) {
+    if(m.status==='waiting' && now>=closes(m) ||
+       m.status==='open' && !m.late && m.start<=now) m.status='expired'
+  }
+}
+
+// All meals live in one stored record, so it must stay small. Meals that happened or were
+// cancelled with someone stay 30 days (history, feedback); everything else 48 hours after its end.
+function prune(s,now) {
+  s.meals=s.meals.filter(m=>now-m.end<(m.guest && ['done','cancelled'].includes(m.status) ? month : 48*60*minute))
+  const live=s.meals.filter(active), busy=new Set(live.flatMap(m=>[m.host,m.guest]))
+  s.points=s.points.filter(p=>now-p.at<month)
+  s.feedback=s.feedback.filter(f=>now-(f.at||0)<month)
+  s.passes=s.passes.filter(p=>p.day===day(now))
+  s.removed=s.removed.filter(r=>live.some(m=>m.id===r.id))
+  // Require a new fix after inactivity. An active meal keeps its original origin.
+  for(const [id,u] of Object.entries(s.users)) if(u.loc && !busy.has(id) && now-(u.locatedAt||0)>30*minute) {
+    delete u.loc
+    delete u.locatedAt
   }
 }
 
@@ -134,23 +176,14 @@ export function nearbyVenues(venues,loc,minutes,from,to){
 
 export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   s.points??=[]; s.removed??=[]
+  expire(s,now)
+  prune(s,now)
   const {users,meals}=s
-  for(const m of meals.filter(active)) {
-    if(m.status==='proposal' && now>=m.start-15*minute) {
-      m.status='expired'
-      for(const src of meals.filter(x=>m.sources.includes(x.id))) src.status='waiting'
-    } else if(now>=m.end) m.status=m.status==='confirmed'?'done':'expired'
-  }
-  for(const m of meals) {
-    if(m.status==='waiting' && m.start<=now+15*minute ||
-       m.status==='open' && !m.late && m.start<=now) m.status='expired'
-  }
   check(!users[id]?.closed || q.action==='read','This account has been closed.')
   const current=()=>meals.find(m=>active(m)&&includes(m,id))
-  // Require a new fix after inactivity. An active meal keeps its original origin.
-  if(users[id]?.loc && !current() && now-(users[id].locatedAt||0)>30*minute) {
-    delete users[id].loc
-    delete users[id].locatedAt
+  // The other person's search goes back to waiting, unless both had already said yes.
+  const release=m=>{
+    if(m.sources && m.yes.length<2) for(const x of meals) if(m.sources.includes(x.id) && x.host!==id) x.status='waiting'
   }
   const m=meals.find(x=>x.id===q.id)
   const mine=m && includes(m,id)
@@ -191,15 +224,16 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
       case 'post': {
         check(me.loc,'Share your location first.')
         check(!current(),'You already have a plan.')
+        check(meals.filter(x=>x.host===id && now-x.posted<24*60*minute).length<20,'Too many posts today.')
         const {start,end,place}=q
         check(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&
           start>now && end-start>=30*minute && end<=now+49*60*minute &&
-          [day(now),day(now+24*60*minute)].includes(day(start)) && day(start)===day(end),
+          [day(now),tomorrow(now)].includes(day(start)) && day(start)===day(end),
           'Choose at least 30 minutes today or tomorrow.')
         check(place===null || available(venues,place,start,end,me),'Choose a café within your walk and opening hours.')
-        check(place!==null || start>now+15*minute,'Allow more than 15 minutes for replies.')
+        check(place!==null || closes({start,end})>now,'Allow more than 15 minutes for replies.')
         me.same=!!q.same
-        meals.push({id:crypto.randomUUID(),host:id,start,end,place,pick:!!q.pick,
+        meals.push({id:crypto.randomUUID(),host:id,posted:now,start,end,place,pick:!!q.pick,
           late:!!q.late,status:place===null?'waiting':'open',messages:[]})
         break
       }
@@ -244,20 +278,23 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         break
       case 'cancel':
         check(mine && active(m))
-        // Letting someone down less than 30 minutes before gives a point (R23).
-        if(other(m,id) && ['proposal','confirmed'].includes(m.status) && m.start-now<30*minute)
+        // Letting someone down less than 30 minutes before gives a point (R23);
+        // declining a suggestion you never said yes to does not.
+        if(other(m,id) && (m.status==='confirmed' || m.yes?.includes(id)) && m.start-now<30*minute)
           point(s,id,'late cancel',now)
+        release(m)
         m.status='cancelled'
-        if(m.sources && m.yes.length<2) {
-          const src=meals.find(x=>m.sources.includes(x.id)&&x.host!==id)
-          src.status='waiting'
+        break
+      case 'block': {
+        check(m && (visible(m) || mine && m.guest && ['proposal','confirmed','done'].includes(m.status)))
+        const p=pair(id,other(m,id))
+        if(!s.blocks.includes(p)) s.blocks.push(p)
+        if(mine && active(m)) {
+          release(m)
+          m.status='cancelled'
         }
         break
-      case 'block':
-        check(m && (visible(m) || mine && m.guest))
-        s.blocks.push(pair(id,other(m,id)))
-        if(mine && active(m)) m.status='cancelled'
-        break
+      }
       case 'dismiss':
         check(m && m.host===id && m.status==='expired')
         m.seen=true
@@ -275,21 +312,23 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   if(!me) return {me:null}
   if(me.closed) return {me:null,closed:true}
   match(s,now,venues,id)
-  function spot(i,start,end,guest,saved){
+  // In a suggestion, the partner's walk compared with yours; their location stays hidden (R33).
+  const compare=d=>Math.abs(d)<=3?'same':d>0?'longer':'shorter'
+  function spot(i,start,end,partner,saved){
     if(i==null)return null
     const p=saved||venues.get(i)
     if(!p)return {i,name:'Venue unavailable',hours:'closed',walk:'–'}
     return {i,name:p.name,osm:p.osm,walk:me.loc?walk(here(me),p):'–',
-      guestWalk:guest?.loc && current()?.status==='proposal'?walk(here(guest),p):undefined,hours:windowHours(start,end)(p.hours)}
+      guestWalk:partner?.loc && me.loc?compare(walk(here(partner),p)-walk(here(me),p)):undefined,hours:windowHours(start,end)(p.hours)}
   }
   function view(x) {
     if(!x) return null
-    const person=users[other(x,id)]
+    const person=users[other(x,id)], partner=x.status==='proposal' && person
     const {status,start,end}=x
-    return {id:x.id,status,start,end,place:spot(x.place,start,end,person,x.saved),host:x.host===id,late:!!x.late,
+    return {id:x.id,status,start,end,place:spot(x.place,start,end,partner,x.saved),host:x.host===id,late:!!x.late,
       person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look,
         sameGender:person.gender===me.gender},
-      options:x.options?.filter(i=>available(venues,i,start,end,me,person)).map(i=>spot(i,start,end,person)),removable:x.host===id && !x.sources && !!x.guest,
+      options:x.options?.filter(i=>available(venues,i,start,end,me,person)).map(i=>spot(i,start,end,partner)),removable:x.host===id && !x.sources && !!x.guest,
       pick:x.picker===id,wantsPick:!!x.pick,ready:!x.picker || x.picker===id || !!x.yes?.length,
       accepted:x.yes?.includes(id),messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
   }

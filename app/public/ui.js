@@ -70,11 +70,11 @@ function editFace(){
  ]
  modal('Design your avatar',`<div id="sketch"><div id="preview"></div><small>Help your guest spot you across the café. Only your drawing is shown.</small></div>
  ${groups.map(([label,options,palette],k)=>`<div role="group" aria-label="${label}"><strong>${label}</strong>
- <div class="features" id="look${k}">${options.map((t,j)=>`<button aria-label="${t}" title="${t}" aria-pressed="${draftLook[k]===j}" onclick="chooseFeature(${k},${j})" ${palette?'class="tone" style="--tone:'+palette[j]+'"':''}>${palette?'':t}</button>`).join('')}</div></div>`).join('')}
+ <div class="features" id="look${k}">${options.map((t,j)=>`<button aria-label="${t}" title="${t}" aria-pressed="${draftLook[k]===j}" data-action="feature" data-k="${k}" data-j="${j}" ${palette?'class="tone" style="--tone:'+palette[j]+'"':''}>${palette?'':t}</button>`).join('')}</div></div>`).join('')}
  <div role="group" aria-label="Facial hair"><strong>Facial hair</strong>
- <div class="features" id="facial">${['None','Stubble','Beard'].map((t,j)=>`<button aria-pressed="${facial(draftLook)===j}" onclick="chooseFacial(${j})">${t}</button>`).join('')}</div></div>
- <label class="check"><input type="checkbox" ${draftLook[4]?'checked':''} onchange="chooseFeature(4,this.checked)">Glasses</label>
- <button class="primary" onclick="saveAvatar()">Save avatar</button>`)
+ <div class="features" id="facial">${['None','Stubble','Beard'].map((t,j)=>`<button aria-pressed="${facial(draftLook)===j}" data-action="facial" data-j="${j}">${t}</button>`).join('')}</div></div>
+ <label class="check"><input type="checkbox" ${draftLook[4]?'checked':''} data-action="glasses">Glasses</label>
+ <button class="primary" data-action="save-avatar">Save avatar</button>`)
  dlg.scrollTop=0
  $('#preview').innerHTML=face(draftLook)
 }

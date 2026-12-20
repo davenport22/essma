@@ -3,6 +3,7 @@ import {workerData} from 'node:worker_threads'
 // Format: https://github.com/openstreetmap/OSM-binary/tree/master/osmpbf
 import {openSync,closeSync,readSync,writeFileSync,renameSync} from 'node:fs'
 import {inflateSync} from 'node:zlib'
+import {inVienna} from './places.mjs'
 
 function reader(bytes){
   let i=0
@@ -53,12 +54,25 @@ function* blocks(path){
     }
     return buf
   }
+  let sorted=false
   try{
     for(let len;(len=read(4,true));){
       const header=decode(read(len.readUInt32BE()))
       const blob=decode(read(first(header,3)))
-      if(first(header,1).toString()!=='OSMData')continue
+      const type=first(header,1).toString()
+      // Blob: 1 raw, 3 zlib, 4 lzma, 6 lz4, 7 zstd. Only raw and zlib are read here.
+      if(!first(blob,1) && !first(blob,3))throw Error('Unsupported PBF compression (only zlib or none)')
       const raw=first(blob,1)??inflateSync(first(blob,3),{maxOutputLength:32*1024*1024})
+      if(type==='OSMHeader'){
+        // Nodes must come before ways (we stop reading nodes at the first way).
+        const head=decode(raw),features=(head[5]||[]).map(String)
+        if(head[4]?.map(String).some(f=>!['OsmSchema-V0.6','DenseNodes'].includes(f)))throw Error('Unsupported PBF features')
+        if(!features.includes('Sort.Type_then_ID'))throw Error('PBF is not sorted (Sort.Type_then_ID); sort it with osmium sort first')
+        sorted=true
+        continue
+      }
+      if(type!=='OSMData')continue
+      if(!sorted)throw Error('PBF has no OSMHeader')
       const block=decode(raw)
       const scale=(first(block,17)??100)*1e-9
       if(first(block,19)||first(block,20))throw Error('Unsupported coordinate offsets')
@@ -80,7 +94,7 @@ function tagsOf(obj,strings){
   while(keys.more())tags[strings[keys.uint()]]=strings[vals.uint()]
   return tags
 }
-const inside=(lat,lon)=>lat>=48.11 && lat<=48.33 && lon>=16.17 && lon<=16.59
+const inside=(lat,lon)=>inVienna({lat,lon})
 export function extract(path){
   const venues=[],ways=[],needed=new Map()
   // First collect references only for candidate venue polygons, not all Austrian nodes.

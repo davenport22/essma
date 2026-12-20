@@ -1,0 +1,177 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync,readdirSync,mkdtempSync,rmSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {execFileSync} from 'node:child_process'
+
+const pub=new URL('./public/',import.meta.url)
+const tick=()=>new Promise(resolve=>setImmediate(resolve))
+// ui.js + app.js on a small DOM stub. Every selector gets a node; nothing is ever focused.
+function client({search='',fetch=async()=>({ok:true,json:async()=>({me:null,signedOut:true})}),alert=assert.fail,now}={}){
+ const nodes=new Map(),listeners={}
+ const querySelector=key=>{
+  if(key.includes(':focus'))return null
+  if(!nodes.has(key))nodes.set(key,{setAttribute(){},showModal(){},close(){},focus(){},querySelector,isConnected:true})
+  return nodes.get(key)
+ }
+ const ctx={document:{querySelector,addEventListener:(type,f)=>{listeners[type]=f}},setInterval(){},setTimeout(){},clearTimeout(){},alert,fetch,URLSearchParams,
+  FormData:function(form){return Object.entries(form.fields)},
+  location:{search,hostname:'same-table.test',protocol:'https:'},history:{replaceState(){}}}
+ if(now)ctx.Date=class extends Date{static now(){return now()}}
+ for(const f of ['ui.js','app.js'])runInNewContext(readFileSync(new URL(f,pub),'utf8'),ctx)
+ return {listeners,main:querySelector('main'),querySelector,run:code=>runInNewContext(code,ctx)}
+}
+
+test('No inline event handlers in the served pages; the CSP allows scripts from the site only',async()=>{
+ for(const f of readdirSync(pub).filter(f=>/\.(js|html)$/.test(f)))
+  assert.doesNotMatch(readFileSync(new URL(f,pub),'utf8'),/\son[a-z]+\s*=/i,f)
+ const dir=mkdtempSync(join(tmpdir(),'table-csp-'))
+ try{
+  execFileSync(process.execPath,[new URL('./build-static.mjs',import.meta.url).pathname,dir])
+  const csp=readFileSync(join(dir,'_headers'),'utf8').match(/Content-Security-Policy: (.*)/)[1]
+  assert.match(csp,/script-src 'self';/)
+  assert.doesNotMatch(csp,/script-src[^;]*unsafe-inline/)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+ process.env.DB=':memory:'
+ process.env.LIVE_PLACES='0'
+ const {handle}=await import('./server.mjs')
+ const headers={}
+ await handle({method:'GET',url:'/',headers:{host:'127.0.0.1:4173'}},
+  {setHeader(k,v){headers[k]=v},writeHead(){return this},end(){}},4173)
+ assert.match(headers['Content-Security-Policy'],/script-src 'self';/)
+ assert.doesNotMatch(headers['Content-Security-Policy'],/script-src[^;]*unsafe-inline/)
+})
+
+test('One delegated listener runs the data-action of the tapped control',async()=>{
+ const c=client()
+ await tick()
+ c.run('PublicKeyCredential=function(){};state={me:null,signedOut:true};joining=true;joinMethod="password";render()')
+ assert.match(c.main.innerHTML,/data-action="join-method" data-method="passkey"/)
+ const button={dataset:{action:'join-method',method:'passkey'}}
+ // A tap on the key icon inside the button still finds the button.
+ c.listeners.click({target:{closest:()=>button},preventDefault(){}})
+ assert.match(c.main.innerHTML,/Create account with passkey/)
+ c.listeners.click({target:{closest:()=>({dataset:{action:'switch-form'}})}})
+ assert.match(c.main.innerHTML,/Username or email/)
+ // A change event never runs a click step and the other way round.
+ c.listeners.change({target:{closest:()=>({dataset:{action:'switch-form'}})}})
+ assert.match(c.main.innerHTML,/Username or email/)
+})
+
+test('A Google error link shows only fixed sentences, never its own text',async()=>{
+ for(const [search,text] of [['?error=%3Cscript%3Ealert(1)%3C/script%3E','Google sign-in failed. Try again.'],
+  ['?error=Your+account+is+locked.+Call+0900','Google sign-in failed. Try again.'],
+  ['?error=google-cancelled','Google sign-in was cancelled.'],['?error=google-expired','Google sign-in expired. Try again.'],
+  ['?error=constructor','Google sign-in failed. Try again.']]){
+  const alerts=[]
+  client({search,alert:m=>alerts.push(m)})
+  await tick()
+  assert.deepEqual(alerts,[text],search)
+ }
+})
+
+test('Error pages that are not JSON give one plain message',async()=>{
+ const replies=[{ok:false,status:502,json:async()=>JSON.parse('<!DOCTYPE html><title>502 Bad gateway</title>')},
+  {ok:false,status:405,json:async()=>JSON.parse('')},{ok:true,status:200,json:async()=>JSON.parse('<html>')}]
+ for(const reply of replies){
+  const c=client({fetch:async()=>reply})
+  await tick()
+  assert.match(c.main.innerHTML,/Couldn’t connect/)
+  await assert.rejects(c.run('call({action:"read"})'),{message:'Same Table isn’t answering right now. Try again in a minute.'})
+ }
+ const c=client({fetch:async()=>({ok:false,status:400,json:async()=>({error:'Choose a valid time.'})})})
+ await tick()
+ await assert.rejects(c.run('call({action:"post"})'),{message:'Choose a valid time.'})
+})
+
+test('A guest walk shows only as similar, longer or shorter, never in minutes',async()=>{
+ const c=client()
+ await tick()
+ assert.match(c.run('details({walk:7,guestWalk:"longer",hours:"open"})'),/You ~7 min · Guest: longer walk/)
+ assert.match(c.run('details({walk:7,guestWalk:"same",hours:"open"})'),/Guest: similar walk/)
+ const plain=c.run('details({walk:7,guestWalk:12,hours:"open"})')
+ assert.match(plain,/~7 min walk/)
+ assert.doesNotMatch(plain,/12/)
+})
+
+test('An app left open past its meal window asks for the next free slot',async()=>{
+ let clock=Date.parse('2026-12-14T09:00Z')
+ const bodies=[]
+ const c=client({now:()=>clock,fetch:async(url,{body})=>{bodies.push(JSON.parse(body));return {ok:true,json:async()=>({me:{look:[0,0,0,0,false,false]},signedOut:false,closed:true})}}})
+ await tick()
+ const first=bodies[0]
+ assert.ok(first.from>clock && first.to-first.from===3600000)
+ clock=first.from+3*3600000
+ c.run('poll(true)')
+ await tick()
+ const next=bodies.at(-1)
+ assert.ok(next.from>clock,'the window moved to the future')
+ assert.equal(next.to-next.from,3600000)
+})
+
+test('A poll that rebuilds the page keeps focus on the same control',async()=>{
+ let n=0
+ const c=client({fetch:async()=>({ok:true,json:async()=>({me:null,signedOut:true,emailLogin:!!(n++%2)})})})
+ await tick()
+ const focused={id:'guestGPS'},again={focused:false,focus(){this.focused=true}}
+ c.run('document').activeElement=focused
+ c.main.contains=el=>el===focused
+ c.main.querySelector=q=>q==='[id="guestGPS"]'?again:null
+ await c.run('request("read",{},true)')
+ assert.equal(again.focused,true)
+})
+
+test('The Pages Worker routes /api and /api/google and falls back to the WAITLIST database',async()=>{
+ const {DatabaseSync}=await import('node:sqlite')
+ const worker=(await import('./pages-worker.mjs')).default
+ const db=new DatabaseSync(':memory:')
+ // Minimal stand-in for Cloudflare D1 on top of SQLite.
+ const D1={prepare:sql=>({bind:(...p)=>({
+  first:async()=>db.prepare(sql).get(...p)??null,
+  all:async()=>({results:db.prepare(sql).all(...p)}),
+  run:async()=>({meta:{changes:Number(db.prepare(sql).run(...p).changes)}})})})}
+ const site='https://same-table.test'
+ const assets={fetch:async request=>new Response('asset '+new URL(request.url).pathname)}
+ const ctx={waitUntil(){}}
+ const api=()=>new Request(site+'/api',{method:'POST',body:'{"action":"read"}',headers:{Origin:site,'Content-Type':'application/json'}})
+ assert.equal((await worker.fetch(new Request(site+'/api'),{ASSETS:assets},ctx)).status,405)
+ assert.equal((await worker.fetch(new Request(site+'/api/google',{method:'POST'}),{ASSETS:assets},ctx)).status,405)
+ assert.equal(await (await worker.fetch(new Request(site+'/style.css'),{ASSETS:assets},ctx)).text(),'asset /style.css')
+ assert.equal((await worker.fetch(api(),{ASSETS:assets},ctx)).status,500)
+ const read=await worker.fetch(api(),{ASSETS:assets,WAITLIST:D1,LIVE_PLACES:'0'},ctx)
+ assert.equal(read.status,200)
+ assert.equal((await read.json()).signedOut,true)
+ const google=await worker.fetch(new Request(site+'/api/google'),{ASSETS:assets,WAITLIST:D1},ctx)
+ assert.equal(google.status,302)
+ db.close()
+})
+
+test('Guest search shows the server’s message for places outside Vienna and for too many searches',async()=>{
+ for(const reply of [{ok:true,status:200,json:async()=>({mapStatus:'unavailable',nearby:[],error:'Places are only available in Vienna.'})},
+  {ok:false,status:429,json:async()=>({error:'Too many searches. Try again in a minute.'})}]){
+  let first=true
+  const c=client({fetch:async()=>first?(first=false,{ok:true,json:async()=>({me:null,signedOut:true})}):reply})
+  await tick()
+  c.run('guestLocation={lat:47.07,lon:15.44};guestPlaces()')
+  await tick()
+  const box=c.querySelector('#guestPlaces')
+  assert.ok((box.innerHTML??box.textContent).includes((await reply.json()).error))
+ }
+})
+
+test('Changing an email that is set sends the current password with the code request',async()=>{
+ const bodies=[]
+ const c=client({fetch:async(url,{body})=>{bodies.push(JSON.parse(body));return {ok:true,json:async()=>bodies.length>1?{sent:true}:{me:null,signedOut:true}}}})
+ await tick()
+ c.run('addEmail(true,true)')
+ assert.match(c.querySelector('section').innerHTML,/name="current"/)
+ const form={fields:{email:'new@example.com',current:'old password 1'},
+  querySelector:q=>q==='.code'?{hidden:true,querySelector:()=>({focus(){}})}:{}}
+ c.querySelector('#emailForm').onsubmit({preventDefault(){},target:form})
+ await tick()
+ assert.deepEqual(bodies.at(-1),{action:'email-code',email:'new@example.com',current:'old password 1'})
+ c.run('addEmail(false,true)')
+ assert.doesNotMatch(c.querySelector('section').innerHTML,/name="current"/)
+})

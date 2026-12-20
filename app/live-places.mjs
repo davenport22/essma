@@ -2,9 +2,11 @@
 // Overpass only sees a map tile of about 2 × 2 km, never the exact location (R33).
 // Tiles are kept for 7 days and shared by everyone, which keeps us far below the
 // Overpass fair-use limit (about 10,000 requests a day). Data © OpenStreetMap contributors, ODbL.
+import {inVienna} from './places.mjs'
 export const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']
 const size={lat:.02,lon:.03}
 const week=7*24*3600000
+export const fallbackTTL=3600000
 
 // Tiles that cover a 20-minute walk (about 1.2 km) around a point.
 export function tilesFor({lat,lon}) {
@@ -23,7 +25,7 @@ export function query(tiles) {
   const ys=tiles.map(t=>Number(t.split(':')[0])), xs=tiles.map(t=>Number(t.split(':')[1]))
   const box=[Math.min(...ys)*size.lat,Math.min(...xs)*size.lon,(Math.max(...ys)+1)*size.lat,(Math.max(...xs)+1)*size.lon]
     .map(v=>v.toFixed(4)).join(',')
-  return `[out:json][timeout:12];nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|canteen)$"]["name"]["access"!~"^(private|no)$"](${box});out body center 5000;`
+  return `[out:json][timeout:9];nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|canteen)$"]["name"]["access"!~"^(private|no)$"](${box});out tags center 5000;`
 }
 export function parse(json) {
   return (json.elements||[]).filter(e=>(e.type==='node'||e.type==='way') && e.tags?.name).map(e=>({
@@ -66,7 +68,7 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
         {headers:agent,signal:AbortSignal.timeout(10000)})
       if(!res.ok) continue
       for(const x of await res.json()) {
-        if(!['node','way'].includes(x.osm_type) || !x.name) continue
+        if(!['node','way'].includes(x.osm_type) || !String(x.name??'').trim()) continue
         const hours=x.extratags?.opening_hours
         rows.push({name:String(x.name).trim().slice(0,80),lat:Number(x.lat),lon:Number(x.lon),osm:x.osm_type+'/'+x.osm_id,
           kind:x.type,...(hours?{hours:String(hours).slice(0,200)}:{})})
@@ -75,52 +77,64 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
   }
   return rows.filter(p=>Number.isFinite(p.lat) && Number.isFinite(p.lon))
 }
-// Share simultaneous searches for the same area. A failed area waits
-// 90 seconds; other areas are not held up. Fallback results count as tiles for one day only.
+// Who may search where. Servers pass limits shared by all instances (the database); the
+// browser demo uses this in-memory one. take(key,ms,now): true at most once per `ms`.
+// held(key,now): whether `key` was taken less than its `ms` ago. free(key): gives it back.
+export function memoryGate(){
+  const until=new Map()
+  return {
+    async take(key,ms,now){if(now<(until.get(key)||0))return false;until.set(key,now+ms);return true},
+    async held(key,now){return now<(until.get(key)||0)},
+    async free(key){until.delete(key)}
+  }
+}
+const local=memoryGate()
+// One search per area at a time (the lease), a failed area waits 90 seconds, and Nominatim
+// gets at most its two requests per 2.3 s (one a second, its usage policy) across everyone.
+const lease=30000, backoff=90000, nominatimGap=2300
 
-const running=new Map(), failed=new Map()
 // If Overpass has not answered after `head` ms, Nominatim starts too and the first usable answer
 // wins, so a new area shows places within a few seconds. A later full Overpass answer goes to
 // later(); the returned list then carries `rest`, a promise for that work.
-export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause,later,head=2500) {
-  if(!loc) return []
-  const tiles=missingTiles(s,loc,now)
-  for(const [key,t] of failed)if(now-t>=90000)failed.delete(key)
-  const area=tileOf(loc)
-  if(!tiles.length || now-(failed.get(area)||0)<90000) return []
-  const key=tiles.join()
-  if(running.has(key)) return running.get(key)
+export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause,later,head=2500,gate=local) {
+  if(!loc || !inVienna(loc)) return []
+  const tiles=missingTiles(s,loc,now), area=tileOf(loc)
+  if(!tiles.length || await gate.held('fail:'+area,now) || !await gate.take('lease:'+area,lease,now)) return []
   const whole=rows=>tiles.map(tile=>({tile,rows:rows.filter(p=>tileOf(p)===tile)}))
   const partial=near=>tiles.map(tile=>({tile,partial:true,rows:near.filter(p=>tileOf(p)===tile)}))
-  const job=(async()=>{
-    const full=fetchArea(tiles,get), slow=Symbol('slow')
-    let timer, near
-    let rows=await Promise.race([full,new Promise(r=>{timer=setTimeout(r,head,slow)})])
-    clearTimeout(timer)
-    if(rows===slow) {
-      const nearby=fetchNearby(loc,get,pause)
-      const first=await Promise.race([full,nearby.then(n=>({n}))])
-      if(first?.n) {
-        near=first.n
-        if(near.length) {
-          const out=partial(near)
-          out.rest=full.then(r=>r && later && later(whole(r))).catch(()=>{})
-          return out
-        }
-        rows=await full
-      } else {
-        rows=first
-        if(!rows) near=await nearby
+  // The Nominatim slot is taken when the request really starts, seconds after `now`.
+  // null: someone else just used it, so Nominatim was not tried.
+  const start=Date.now()
+  const fallback=async()=>await gate.take('nominatim',nominatimGap,now+Date.now()-start) ? fetchNearby(loc,get,pause) : null
+  try{return await search()}finally{await gate.free('lease:'+area)}
+  async function search(){
+  const full=fetchArea(tiles,get), slow=Symbol('slow')
+  let timer, near
+  let rows=await Promise.race([full,new Promise(r=>{timer=setTimeout(r,head,slow)})])
+  clearTimeout(timer)
+  if(rows===slow) {
+    const nearby=fallback()
+    const first=await Promise.race([full,nearby.then(n=>({n}))])
+    if(first && 'n' in first) {
+      near=first.n
+      if(near?.length) {
+        const out=partial(near)
+        out.rest=full.then(r=>r && later && later(whole(r))).catch(()=>{})
+        return out
       }
+      rows=await full
+    } else {
+      rows=first
+      if(!rows) near=await nearby
     }
-    if(rows) return whole(rows)
-    near??=await fetchNearby(loc,get,pause)
-    if(!near.length)failed.set(area,now)
-    return near.length ? partial(near) : []
-  })().finally(()=>running.delete(key))
-  running.set(key,job)
-
-  return job
+  }
+  if(rows) return whole(rows)
+  if(near===undefined) near=await fallback()
+  // Without a Nominatim try the area is not marked failed: the next request searches again.
+  if(!near) return []
+  if(!near.length) await gate.take('fail:'+area,backoff,now)
+  return near.length ? partial(near) : []
+  }
 }
 // Where to look for someone: a new location they just shared, or their saved one. None: no search.
 export function lookFor(s,id,body) {
@@ -129,7 +143,8 @@ export function lookFor(s,id,body) {
   return s.users?.[id]?.loc || null
 }
 
-export function mapStatus(s,loc,now=Date.now()){
+export async function mapStatus(s,loc,now=Date.now(),gate=local){
+ if(loc && !inVienna(loc))return 'outside'
  if(!loc || !missingTiles(s,loc,now).length)return 'ready'
- return now-(failed.get(tileOf(loc))||0)<90000?'unavailable':'loading'
+ return await gate.held('fail:'+tileOf(loc),now)?'unavailable':'loading'
 }

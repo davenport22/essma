@@ -43,6 +43,9 @@ const der=raw=>{
 }
 async function passkey(site=origin){
  const keys=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])
+ // The same public key as COSE (kty EC2, ES256, P-256, x, y), as the authenticator puts it in authData.
+ const jwk=await crypto.subtle.exportKey('jwk',keys.publicKey)
+ const cose=[0xa5,1,2,3,0x26,0x20,1,0x21,0x58,32,...Buffer.from(jwk.x,'base64url'),0x22,0x58,32,...Buffer.from(jwk.y,'base64url')]
  const id=crypto.getRandomValues(new Uint8Array(16))
  const rp=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(new URL(site).hostname)))
  const auth=(flags,counter,extra=[])=>Uint8Array.from([...rp,flags,counter>>>24,counter>>16&255,counter>>8&255,counter&255,...extra])
@@ -53,7 +56,7 @@ async function passkey(site=origin){
    const options=await send({action:'passkey-options',mode:'create',...(username?{username}:{})}),o=body(options)
    if(o.error)return options
    return send({action:'passkey-create',id:b64(id),clientData:b64(clientData('webauthn.create',o.challenge)),
-    authData:b64(auth(0x45,0,[...new Uint8Array(16),0,16,...id])),publicKey:b64(await crypto.subtle.exportKey('spki',keys.publicKey)),alg:-7,name:'iPhone · Safari'})
+    authData:b64(auth(0x45,0,[...new Uint8Array(16),0,16,...id,...cose])),publicKey:b64(await crypto.subtle.exportKey('spki',keys.publicKey)),alg:-7,name:'iPhone · Safari'})
   },
   async signIn(send,{counter=0,edit=q=>q}={}){
    const o=body(await send({action:'passkey-options',mode:'get'}))
@@ -98,11 +101,18 @@ test('First picker wins and a skipped pair is not immediately rematched',()=>{
  run('C',post)
  assert.equal(run('A').plan.person.name,'C')
 })
-test('Expiry releases both people',()=>{
+test('An expired suggestion sends both searches back to waiting, and the picker gets the next one (R15)',()=>{
  const run=setup()
- run('A',post)
- run('B',post)
- assert.equal(run('B',undefined,post.start-900000).plan,null)
+ run('A',{...post,pick:true})
+ assert.equal(run('B',post).plan.status,'proposal')
+ const t=post.start-900000
+ assert.equal(run('A',undefined,t).plan.status,'waiting')
+ assert.equal(run('B',undefined,t).plan.status,'waiting')
+ run('C',{action:'settings',walk:10,loc:profile.loc},t)
+ const next=run('C',{...post,start:post.start+1800000,end:post.end+1800000},t).plan
+ assert.equal(next.status,'proposal')
+ assert.equal(next.person.name,'A')
+ assert.equal(run('B',undefined,t).plan.status,'waiting')
 })
 test('Gender filter (R4), block in both directions and cancellation',()=>{
  const run=setup()
@@ -166,7 +176,7 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
   if(!nodes.has(key))nodes.set(key,{setAttribute(){},showModal(){},close(){},querySelector})
   return nodes.get(key)
  }
- const ctx={document:{querySelector},setInterval(){},alert:assert.fail,
+ const ctx={document:{querySelector,addEventListener(){}},setInterval(){},alert:assert.fail,
    fetch:async()=>({ok:true,json:async()=>({me:null})})}
  for(const file of ['ui.js','app.js'])runInNewContext(readFileSync(new URL('./public/'+file,import.meta.url),'utf8'),ctx)
  await new Promise(resolve=>setImmediate(resolve))
@@ -224,15 +234,16 @@ test('The creator hears when a seat or search ends with nobody, others never do'
  assert.equal(run('A',{action:'read'},post.end+12*3600000).ended,null)
  run('A',{action:'dismiss',id:seat.id},post.start)
  assert.equal(run('A',{action:'read'},post.start).ended,null)
- // A search with nobody free ends 15 minutes before the start; making a new plan hides the note.
+ // A search with nobody free ends 15 minutes before its start, or once replies and a 30-minute meal no longer fit; a new plan hides the note.
  run=setup()
  run('C',post)
- const searched=run('C',{action:'read'},post.start-15*60000)
+ assert.equal(run('C',{action:'read'},post.end-61*60000).plan.status,'waiting')
+ const searched=run('C',{action:'read'},post.end-60*60000)
  assert.equal(searched.plan,null)
  assert.equal(searched.ended.place,null)
  assert.equal(searched.me.located,false)
- run('C',{action:'settings',walk:10,loc:profile.loc},post.start-15*60000)
- assert.equal(run('C',{...post,start:post.start+3600000,end:post.end+3600000,place:5},post.start-15*60000).ended,null)
+ run('C',{action:'settings',walk:10,loc:profile.loc},post.start)
+ assert.equal(run('C',{...post,start:post.start+3600000,end:post.end+3600000,place:5},post.start).ended,null)
  // A meal that happened is not "nobody joined".
  run=setup()
  const {id}=run('A',{...post,place:5}).plan
@@ -354,7 +365,7 @@ test('Imported venues use the overlap, both walking limits, public IDs and curre
   assert.equal(plan.place.name,'Cafe 1')
   assert.equal(plan.place.hours,'open')
   assert.deepEqual(plan.options.map(v=>v.hours),['open','unknown'])
-  assert.ok(plan.place.guestWalk<=5)
+  assert.equal(plan.place.guestWalk,'same')
   assert.doesNotMatch(JSON.stringify(plan),/"(lat|lon|loc)":/)
   replaceCatalogue(rows.slice().reverse())
   run('A',{action:'yes',id:plan.id})
@@ -385,19 +396,19 @@ test('Compressed OSM PBF import resolves dense nodes, private access and closed 
  const {tmpdir}=await import('node:os')
  const {join}=await import('node:path')
  const {extract}=await import('./import-osm.mjs')
- const {block,field,cat,packed,num}=pbfFixture()
+ const {block,head,field,cat,packed,num}=pbfFixture()
  const nodes=block(field(2,cat(packed(1,[2,2,2,2]),packed(8,[964000000,200,0,0]),
    packed(9,[326000000,0,200,0]),packed(10,[1,2,3,4,5,6,0,0,0,1,2,3,4,7,8,0]))))
  const ways=block(field(3,cat(num(1,99),packed(2,[1,3]),packed(3,[2,4]),packed(8,[2,2,2,3]))))
  const dir=mkdtempSync(join(tmpdir(),'venues-test-'))
  try{
   const file=join(dir,'test.pbf')
-  writeFileSync(file,cat(nodes,ways))
+  writeFileSync(file,cat(head(),nodes,ways))
   const found=extract(file)
   assert.deepEqual(found.map(p=>p.osm),['node/1','way/99'])
   assert.equal(found[0].hours,'24/7')
   assert.ok(Math.abs(found[1].lat-48.20000667)<0.000001)
-  writeFileSync(file,nodes.subarray(0,-1))
+  writeFileSync(file,cat(head(),nodes.subarray(0,-1)))
   assert.throws(()=>extract(file),/Truncated/)
  }finally{rmSync(dir,{recursive:true,force:true})}
 })
@@ -425,17 +436,21 @@ function pbfFixture(){
  const field=(n,b)=>cat(uint(n*8+2),uint(b.length),b)
  const num=(n,v)=>cat(uint(n*8),uint(v))
  const packed=(n,list)=>field(n,cat(...list.map(uint)))
- function block(group){
-  const strings=['','amenity','cafe','name','Cafe','opening_hours','24/7','access','private']
-  const table=cat(...strings.map(s=>field(1,Buffer.from(s))))
-  const raw=cat(field(1,table),field(2,group))
+ function wrap(type,raw){
   const blob=cat(num(2,raw.length),field(3,deflateSync(raw)))
-  const header=cat(field(1,Buffer.from('OSMData')),num(3,blob.length))
+  const header=cat(field(1,Buffer.from(type)),num(3,blob.length))
   const length=Buffer.alloc(4)
   length.writeUInt32BE(header.length)
   return cat(length,header,blob)
  }
- return {block,field,cat,packed,num}
+ const head=(sorted=true)=>wrap('OSMHeader',cat(field(4,Buffer.from('OsmSchema-V0.6')),field(4,Buffer.from('DenseNodes')),
+  ...(sorted?[field(5,Buffer.from('Sort.Type_then_ID'))]:[])))
+ function block(group){
+  const strings=['','amenity','cafe','name','Cafe','opening_hours','24/7','access','private']
+  const table=cat(...strings.map(s=>field(1,Buffer.from(s))))
+  return wrap('OSMData',cat(field(1,table),field(2,group)))
+ }
+ return {block,head,field,cat,packed,num}
 }
 
 test('Build makes the API site and the browser demo without any map download',async()=>{
@@ -493,7 +508,7 @@ test('Passkeys: sign up without a password, sign in, refuse replays, forgeries a
  const other=await (await passkey()).signUp(call,'otherperson')
  assert.equal((await call({action:'passkey-remove',id:kept.id},other.session)).body.error,'This passkey is not on your account.')
  assert.ok(!(await st.session(made.session)))
- assert.equal((await call({action:'login',username:'alex',password:''})).body.error,'This account has no password. Sign in with a passkey, Google or an email code.')
+ assert.equal((await call({action:'login',username:'alex',password:''})).body.error,'Wrong username or password.')
 
  const again=await spare.signIn(call)
  assert.equal(again.body.me.name,'Alex')
@@ -551,7 +566,7 @@ test('Older password accounts: username or email, lockout, passkey added alongsi
  const byEmail=await call({action:'login',username:'ALEX@example.com',password:'long enough'})
  assert.equal(byEmail.status,200)
  for(let i=0;i<10;i++)assert.equal((await call({action:'login',username:'alex',password:'wrong pass'})).status,400)
- assert.match((await call({action:'login',username:'alex@example.com',password:'long enough'})).body.error,/15 minutes/)
+ assert.match((await call({action:'login',username:'ALEX',password:'long enough'})).body.error,/15 minutes/)
  assert.equal((await call({action:'login',username:'alex',password:'long enough'},undefined,now+16*60000)).status,200)
  assert.equal((await call({action:'login',username:'nobody',password:'long enough'})).body.error,'Wrong username or password.')
  assert.equal((await call({action:'account'},byEmail.session)).body.account.password,true)
@@ -643,9 +658,10 @@ test('Email codes confirm the address, sign in on a new phone and never reveal w
  assert.match(last().subject,/sign-in/)
  const back=await call({action:'email-verify',email:'dana@example.com',code:last().code},undefined,later)
  assert.equal((await call({action:'account'},back.session,later)).body.account.username,'dana')
- // Unknown address: same answer, a mail without a code, nothing to confirm.
+ // Unknown address: same answer, but no mail and nothing to confirm.
+ const before=mails.length
  assert.deepEqual((await call({action:'email-code',email:'nobody@example.com'},undefined,later)).body,{sent:true})
- assert.equal(last().code,undefined)
+ assert.equal(mails.length,before)
  // Five wrong guesses end the code; an old code expires after 10 minutes.
  const t=now+4*60000
  await call({action:'email-code',email:'dana@example.com'},undefined,t)
@@ -655,15 +671,26 @@ test('Email codes confirm the address, sign in on a new phone and never reveal w
  await call({action:'email-code',email:'dana@example.com'},undefined,t+2*60000)
  assert.equal((await call({action:'email-verify',email:'dana@example.com',code:last().code},undefined,t+13*60000)).status,400)
 
- // Adding an email to an account made with a passkey; someone else's address is refused.
+ // Changing the email needs a recent sign-in; someone else's address gets the usual answer and no mail.
  const phone=await passkey()
  const p=await phone.signUp(q=>call(q,made.session))
  assert.equal(p.status,200)
- assert.equal((await call({action:'email-code',email:'dana@example.com'},made.session,t+20*60000)).body.error,'This is already your email.')
+ const u=t+20*60000
+ assert.equal((await call({action:'email-code',email:'dana@example.com'},made.session,u)).body.error,'This is already your email.')
+ assert.equal((await call({action:'email-code',email:'new@example.com'},made.session,u)).body.error,'Sign in again, then change your email within 15 minutes.')
+ const fresh=(await phone.signIn(q=>call(q,undefined,u))).session
+ const sent=mails.length
+ assert.deepEqual((await call({action:'email-code',email:'lee@example.com'},fresh,u)).body,{sent:true})
+ assert.equal(mails.length,sent)
+ // A failing mail service looks the same as a sent mail.
  down=true
- assert.equal((await call({action:'email-code',email:'new@example.com'},made.session,t+20*60000)).status,400)
+ assert.deepEqual((await call({action:'email-code',email:'new@example.com'},fresh,u)).body,{sent:true})
+ assert.equal(mails.length,sent)
  down=false
- assert.deepEqual((await call({action:'email-code',email:'new@example.com'},made.session,t+20*60000)).body,{sent:true})
+ assert.deepEqual((await call({action:'email-code',email:'new@example.com'},fresh,u+60000)).body,{sent:true})
+ assert.equal((await call({action:'email-verify',email:'new@example.com',code:last().code},fresh,u+60000)).status,200)
+ assert.equal(last().to,'dana@example.com')
+ assert.match(last().subject,/changed/)
 })
 test('Cloudflare function with D1: sign up, open a seat, one concurrent join wins',async()=>{
  const {DatabaseSync}=await import('node:sqlite')
@@ -757,11 +784,12 @@ test('Team review needs the key, lists reports and points, and closes an account
  assert.equal(people[0].points.length,1)
  const after=(await call({action:'review-close',key:reviewKey,id:people[0].id},undefined,post.end)).body
  assert.equal(after.people[0].closed.why,'operator')
- assert.equal((await call({action:'read'},b,post.end)).body.closed,true)
+ // Closing signs the person out everywhere.
+ assert.equal((await call({action:'read'},b,post.end)).body.signedOut,true)
 })
 
 test('Live places: Nominatim fills in when Overpass is busy, without marking tiles complete',async()=>{
- const {fetchMissing,nominatim}=await import('./live-places.mjs')
+ const {fetchMissing,nominatim,memoryGate}=await import('./live-places.mjs')
  const {learnPlaces}=await import('./model.mjs')
  const urls=[]
  const get=async url=>{
@@ -772,15 +800,15 @@ test('Live places: Nominatim fills in when Overpass is busy, without marking til
    extratags:cafe?{opening_hours:'Mo-Su 07:00-22:00'}:null}]}
  }
  const s=initial(), here={lat:48.15,lon:16.25}
- const found=await fetchMissing(s,here,get,now,async()=>{})
+ const found=await fetchMissing(s,here,get,now,async()=>{},undefined,undefined,memoryGate())
  assert.equal(urls.filter(u=>u.startsWith(nominatim)).length,2)
  assert.ok(!urls.some(u=>u.includes('48.15,')||u.includes('16.25,')))
  learnPlaces(s,found,now)
  assert.equal(Object.keys(s.venues).length,2)
- // fallback tiles are searched again after a day, not a week
+ // fallback tiles are searched again after an hour, not a week
  const {missingTiles}=await import('./live-places.mjs')
- assert.equal(missingTiles(s,here,now+3600000).length,0)
- assert.ok(missingTiles(s,here,now+25*3600000).length>0)
+ assert.equal(missingTiles(s,here,now+59*60000).length,0)
+ assert.ok(missingTiles(s,here,now+3600000).length>0)
 })
 test('Without a real location nothing is near: no seats, no cafés, no posting',()=>{
  const s=initial(),run=(id,q={action:'read'},t=now)=>update(s,id,q,t)
@@ -807,7 +835,8 @@ test('Host gender is editable before posting',()=>{
  assert.throws(()=>run('A',{action:'settings',walk:10,gender:'Woman'}))
 })
 test('Concurrent GPS and centre lookups both finish without a default location',async()=>{
- const {fetchMissing,lookFor,mapStatus}=await import('./live-places.mjs')
+ const {fetchMissing,lookFor,mapStatus,memoryGate}=await import('./live-places.mjs')
+ const gate=memoryGate()
  const centre=profile.loc,loc={lat:48.15,lon:16.29},s=initial()
  let calls=0
  const get=async()=>{calls++;return {ok:true,json:async()=>({elements:[]})}}
@@ -816,9 +845,9 @@ test('Concurrent GPS and centre lookups both finish without a default location',
  assert.equal(calls,2)
  assert.equal(lookFor(initial(),'A',{action:'read'}),null)
  const bad=async()=>({ok:true,json:async()=>({remark:'timeout',elements:[]})})
- assert.deepEqual(await fetchMissing(s,loc,bad,now,async()=>{}),[])
- assert.equal(mapStatus(s,loc,now),'unavailable')
- assert.equal(mapStatus(s,centre,now),'loading')
+ assert.deepEqual(await fetchMissing(s,loc,bad,now,async()=>{},undefined,undefined,gate),[])
+ assert.equal(await mapStatus(s,loc,now,gate),'unavailable')
+ assert.equal(await mapStatus(s,centre,now,gate),'loading')
 })
 test('Live API ignores fixtures, asks for coordinates, and shares only real venue seats across sessions',async()=>{
  const {DatabaseSync}=await import('node:sqlite')
@@ -844,7 +873,7 @@ test('Live API ignores fixtures, asks for coordinates, and shares only real venu
  assert.equal(first.mapStatus,'ready')
  assert.deepEqual(first.nearby.map(p=>p.name),['Real response'])
  await Promise.all(jobs)
- assert.match(calls[0],/out body center/)
+ assert.match(calls[0],/out tags center/)
  assert.doesNotMatch(calls[0],/48\.2085|16\.3731/)
  const next=(await call(q)).body
  assert.equal(next.mapStatus,'ready')
@@ -890,7 +919,7 @@ test('The live entry offers GPS before signup and omits the walkthrough',async()
   return nodes.get(key)
  }
  const actions=[]
- const ctx={document:{querySelector},setInterval(){},isSecureContext:true,alert:assert.fail,
+ const ctx={document:{querySelector,addEventListener(){}},setInterval(){},isSecureContext:true,alert:assert.fail,
   navigator:{geolocation:{getCurrentPosition(ok){ok({coords:{latitude:48.237182,longitude:16.321442,accuracy:20}})}}},
   fetch:async(url,{body})=>{
    const data=JSON.parse(body)
@@ -911,7 +940,7 @@ test('The live entry offers GPS before signup and omits the walkthrough',async()
  assert.match(querySelector('#guestPlaces').innerHTML,/A &amp; B/)
 })
 test('A slow Overpass does not hold up the first places: Nominatim answers first, Overpass is saved later',async()=>{
- const {fetchMissing,nominatim}=await import('./live-places.mjs')
+ const {fetchMissing,nominatim,memoryGate}=await import('./live-places.mjs')
  let release
  const overpassDone=new Promise(r=>release=r)
  const get=async url=>{
@@ -920,7 +949,7 @@ test('A slow Overpass does not hold up the first places: Nominatim answers first
   return {ok:true,json:async()=>({elements:[{type:'node',id:602,lat:48.1302,lon:16.2202,tags:{name:'Voll Beisl',amenity:'restaurant'}}]})}
  }
  const later=[]
- const found=await fetchMissing(initial(),{lat:48.13,lon:16.22},get,now,async()=>{},f=>later.push(f),5)
+ const found=await fetchMissing(initial(),{lat:48.13,lon:16.22},get,now,async()=>{},f=>later.push(f),5,memoryGate())
  assert.ok(found.some(t=>t.partial && t.rows.some(p=>p.name==='Schnell Café')))
  release()
  await found.rest

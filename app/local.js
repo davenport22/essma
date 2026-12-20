@@ -3,7 +3,7 @@ import {replaceCatalogue} from './places.mjs'
 if(imported)replaceCatalogue(imported)
 // Static site only (Cloudflare Pages): no server, so the meal model runs in the browser.
 // All tabs of one browser share the data; each tab is one person. Try it with two tabs.
-import {initial,update,learnPlaces} from './model.mjs'
+import {initial,update,learnPlaces,Invalid} from './model.mjs'
 import {fetchMissing,lookFor} from './live-places.mjs'
 
 const key='same-table-pilot'
@@ -23,7 +23,7 @@ function run(body){
     localStorage.setItem(key,JSON.stringify(state))
     return result
   } catch(error) {
-    throw Error(error.constructor===Error?error.message:'Invalid request.')
+    throw Error(error instanceof Invalid?error.message:'Invalid request.')
   }
 }
 // One writer at a time across tabs, like the server's transaction.

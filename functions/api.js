@@ -1,6 +1,6 @@
 // Cloudflare Pages Function for /api. Needs a D1 database bound as DB
 // (Pages project → Settings → Bindings → D1 database, variable name DB).
-import {handleApi,store,d1Db,sessionDays} from '../app/api.mjs'
+import {handleApi,store,d1Db,sessionDays,sessionToken} from '../app/api.mjs'
 
 const ready=new WeakMap()
 // One store per database; the tables are created on the first request.
@@ -27,7 +27,7 @@ function mailer(env) {
     const sent=await fetch('https://api.resend.com/emails',{method:'POST',signal:AbortSignal.timeout(10000),
       headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
       body:JSON.stringify({from:env.MAIL_FROM,to:[to],subject,text})}).catch(()=>null)
-    if(!sent?.ok) throw Error('Could not send the email. Try again in a minute.')
+    if(!sent?.ok) throw Error('Resend answered '+(sent?.status??'nothing'))
   }
 }
 export async function onRequestPost(context) {
@@ -40,10 +40,10 @@ export async function onRequestPost(context) {
   const text=await request.text()
   if(text.length>4096) return new Response(null,{status:413})
   const st=await open(env.DB)
-  const token=request.headers.get('Cookie')?.match(/(?:^|; *)session=([a-f0-9]{64})(?:;|$)/)?.[1]
-  const out=await handleApi(st,text,token,{live:env.LIVE_PLACES!=='0',background:p=>context.waitUntil(p),
+  // Cloudflare sets CF-Connecting-IP to the visitor's address; it is the key for rate limits.
+  const out=await handleApi(st,text,sessionToken(request.headers.get('Cookie')),{live:env.LIVE_PLACES!=='0',background:p=>context.waitUntil(p),
     iterations:Number(env.PASSWORD_ITERATIONS)||100000,reviewKey:env.REVIEW_KEY||'',
-    origin:url.origin,mail:mailer(env),google:googleClient(env)})
+    origin:url.origin,mail:mailer(env),google:googleClient(env),ip:request.headers.get('CF-Connecting-IP')||''})
   if(out.session!==undefined) headers['Set-Cookie']=sessionCookie(out.session)
   return new Response(JSON.stringify(out.body),{status:out.status,headers})
 }

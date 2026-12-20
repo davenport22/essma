@@ -1,16 +1,19 @@
 // Offline helper: the app opens without network and can be installed as an app.
 // Network first, so updates show at once; the saved copy is only used when offline.
-// The API is never cached.
-const cache='same-table-v6'
-const shell=['./','index.html','style.css','ui.js','app.js','plate.svg','app-qr.svg','manifest.webmanifest','icon-192.png','icon-512.png']
+// The API is never cached. A new version takes over at once; app.js then reloads open pages when they are idle.
+const cache='same-table-v7'
+const shell=['./','style.css','ui.js','app.js','plate.svg','app-qr.svg','manifest.webmanifest','icon-192.png','icon-512.png']
 self.addEventListener('install',e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(shell)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys()
   .then(keys=>Promise.all(keys.filter(k=>k.startsWith('same-table-') && k!==cache).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))
 self.addEventListener('fetch',e=>{
   const url=new URL(e.request.url)
   if(e.request.method!=='GET' || url.origin!==location.origin || url.pathname.startsWith('/api')) return
+  // Pages are stored without their query (/?error=… is the same page), so the cache does not grow per link.
+  // Redirected answers are not stored: browsers refuse them for a page load (Pages redirects /index.html to /).
+  const page=e.request.mode==='navigate',key=page?url.origin+url.pathname:e.request
   e.respondWith(fetch(e.request).then(res=>{
-    if(res.ok){const copy=res.clone();caches.open(cache).then(c=>c.put(e.request,copy))}
+    if(res.ok && !res.redirected){const copy=res.clone();caches.open(cache).then(c=>c.put(key,copy))}
     return res
-  }).catch(()=>caches.match(e.request).then(hit=>hit||caches.match('index.html'))))
+  }).catch(()=>caches.match(key).then(hit=>hit||(page?caches.match('./'):Response.error()))))
 })

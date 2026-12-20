@@ -1,7 +1,7 @@
 import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
-import {handleApi,googleRoute,store,sqliteDb,sessionDays} from './api.mjs'
+import {handleApi,googleRoute,store,sqliteDb,sessionDays,sessionToken} from './api.mjs'
 
 if(process.env.DB!==':memory:' || import.meta.main)await import('./load-places.mjs')
 const db=new DatabaseSync(process.env.DB || new URL('./meals.sqlite',import.meta.url))
@@ -20,7 +20,7 @@ const sessionCookie=session=>'session='+session+'; HttpOnly; SameSite=Strict; Pa
 export async function handle(req,res,port) {
   res.setHeader('Cache-Control','no-store')
   res.setHeader('X-Content-Type-Options','nosniff')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; script-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'")
   // localhost too: browsers refuse passkeys on an IP address.
   const host=req.headers.host
   if(host!=='127.0.0.1:'+port && host!=='localhost:'+port) return res.writeHead(403).end()
@@ -32,7 +32,7 @@ export async function handle(req,res,port) {
   }
   if(req.method==='GET' && req.url.split('?')[0]==='/api/google') {
     const saved=req.headers.cookie?.match(/(?:^|; *)google=([A-Za-z0-9._-]+)/)?.[1]
-    const out=await googleRoute(st,new URL(req.url,'http://'+host),saved,{origin:'http://'+host,google})
+    const out=await googleRoute(st,new URL(req.url,'http://'+host),saved,{origin:'http://'+host,google,session:sessionToken(req.headers.cookie)})
     res.setHeader('Set-Cookie',['google='+out.state+'; HttpOnly; SameSite=Lax; Path=/api/google; Max-Age='+(out.state?600:0),
       ...(out.session?[sessionCookie(out.session)]:[])])
     return res.writeHead(302,{Location:out.location}).end()
@@ -52,9 +52,8 @@ export async function handle(req,res,port) {
     body+=part
     if(body.length>4096) return res.writeHead(413).end()
   }
-  const token=req.headers.cookie?.match(/(?:^|; *)session=([a-f0-9]{64})(?:;|$)/)?.[1]
-  const out=await handleApi(st,body,token,{live:process.env.LIVE_PLACES!=='0',reviewKey:process.env.REVIEW_KEY||'',
-    origin:'http://'+host,mail:localMail,google})
+  const out=await handleApi(st,body,sessionToken(req.headers.cookie),{live:process.env.LIVE_PLACES!=='0',reviewKey:process.env.REVIEW_KEY||'',
+    origin:'http://'+host,mail:localMail,google,ip:req.socket?.remoteAddress||''})
   if(out.session!==undefined) res.setHeader('Set-Cookie',sessionCookie(out.session))
   res.writeHead(out.status).end(JSON.stringify(out.body))
 }

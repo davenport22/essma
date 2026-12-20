@@ -3,12 +3,16 @@ let state={},lastPoll=0,lastChange=0,page='home',pending=false
 const timeZone='Europe/Vienna'
 const date=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone})
 const clock=t=>new Date(t).toLocaleTimeString('en-GB',{timeZone,hour:'2-digit',minute:'2-digit'})
-const startDefault=Math.ceil((Date.now()+1800000)/900000)*900000
-let start=startDefault,end=start+3600000
-if(date(start)!==date(end)){start+=43200000;end=start+3600000}
+// The default meal window: the next quarter hour at least 30 minutes away, for one hour, never across midnight.
+let start,end
+function defaultWindow(){
+ start=Math.ceil((Date.now()+1800000)/900000)*900000;end=start+3600000
+ if(date(start)!==date(end)){start+=43200000;end=start+3600000}
+}
+defaultWindow()
 
 const main=$('main')
-const label=globalThis.STATIC_SITE?'Vienna · Demo':globalThis.location?.hostname==='127.0.0.1'?'Vienna · Local':'Vienna · Live'
+const label=globalThis.STATIC_SITE?'Vienna · Demo':['127.0.0.1','localhost'].includes(globalThis.location?.hostname)?'Vienna · Local':'Vienna · Live'
 const store=typeof localStorage==='object'?localStorage:{getItem(){},setItem(){}}
 const installed=typeof matchMedia==='function' && matchMedia('(display-mode: standalone)').matches || !!globalThis.navigator?.standalone
 const canNotify=()=>typeof Notification==='function'
@@ -19,7 +23,7 @@ function installHelp(){
  <div class="stack"><strong>iPhone</strong><p>Open this page in Safari → tap Share <span aria-hidden="true">⎙</span> → Add to Home Screen → open Same Table from there.</p>
  <strong>Android</strong><p>Open this page in Chrome → tap the menu ⋮ → Install app (or Add to Home screen).</p></div>
  <p>You can also use your browser. This guide stays under Profile.</p>
- <button class="primary" onclick="dlg.close()">Got it</button>`)
+ <button class="primary" data-action="close">Got it</button>`)
 }
 async function allowNotes(){
  if(!canNotify())return alert('This browser cannot show notifications.')
@@ -28,8 +32,8 @@ async function allowNotes(){
 }
 function banner(){
  if(globalThis.STATIC_SITE)return '<p class="notice">Local testing only</p>'
- if(!installed)return `<p class="notice">Keep this page open for updates. <button class="link" onclick="installHelp()">How to install</button></p>`
- if(canNotify() && Notification.permission==='default')return `<p class="notice">Get a note when someone says yes, joins your table, and 15 minutes before you meet. <button class="link" onclick="allowNotes()">Turn on notifications</button></p>`
+ if(!installed)return `<p class="notice">Keep this page open for updates. <button class="link" data-action="install">How to install</button></p>`
+ if(canNotify() && Notification.permission==='default')return `<p class="notice">Get a note when someone says yes, joins your table, and 15 minutes before you meet. <button class="link" data-action="notes">Turn on notifications</button></p>`
  return ''
 }
 function note(title,body){
@@ -50,13 +54,16 @@ function notify(before,after){
  if(a.status==='confirmed' && a.start-Date.now()<=900000 && !reminded.has(a.id)){reminded.add(a.id);note('Meal in 15 minutes',`${a.place.name} with ${a.person.name}`)}
 }
 // Local server: POST to api. Static site (GitHub Pages): the same model runs in this browser.
+// Cloudflare error pages and empty 403/405/413 answers are not JSON: one plain message instead of a parser error.
+const serverTrouble='Same Table isn’t answering right now. Try again in a minute.'
 async function call(body){
  if(globalThis.localApi)return localApi(body)
  if(globalThis.STATIC_SITE)throw Error('Loading…')
  const response=await fetch('/api',{signal:globalThis.AbortSignal?.timeout?.(18000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
- const next=await response.json()
+ const next=await response.json().catch(()=>null)
+ if(!next || typeof next!=='object')throw Error(serverTrouble)
  if(next.signedOut && !response.ok){state={me:null,signedOut:true,emailLogin:!!next.emailLogin};render()}
- if(!response.ok)throw Error(next.error)
+ if(!response.ok)throw Error(typeof next.error==='string'?next.error:serverTrouble)
  return next
 }
 let activeRequest
@@ -91,12 +98,14 @@ async function performRequest(action='read',data={},silent=false){
   state=next
   if(next.me && action!=='read')lastChange=Date.now()
   if(!silent)dlg.close()
+  const focus=silent?focusKey():''
   render()
+  if(focus)main.querySelector(focus)?.focus()
   if(!silent)toast(confirmation(action,next))
   return true
  }catch(e){
   if(!state.me && action==='read' && !state.signedOut){
-   main.innerHTML='<div class="panel narrow stack"><h2>Couldn’t connect</h2><p>Check your connection and try again.</p><button class="primary" onclick="request()">Retry</button></div>'
+   main.innerHTML='<div class="panel narrow stack"><h2>Couldn’t connect</h2><p>Check your connection and try again.</p><button class="primary" data-action="refresh">Retry</button></div>'
    return
   }
   if(e instanceof TypeError || e.name==='TimeoutError'){
@@ -107,6 +116,13 @@ async function performRequest(action='read',data={},silent=false){
   if(!silent)alert(e.message)
   else $('header small').textContent='Offline · Retrying'
  }finally{pending=false}
+}
+// A poll rebuilds the page: put keyboard and screen-reader focus back on the same control (by id or data-action).
+function focusKey(){
+ const el=document.activeElement
+ if(!el || !main.contains?.(el))return ''
+ const attrs=el.id?[['id',el.id]]:Object.entries(el.dataset||{}).map(([k,v])=>['data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),v])
+ return attrs.map(([k,v])=>`[${k}="${v.replace(/["\\]/g,'\\$&')}"]`).join('')
 }
 function saveAvatar(){
  looks[3]=draftLook.slice()
@@ -153,6 +169,8 @@ async function createPasskey(username){
  const o=await call({action:'passkey-options',mode:'create',...(username?{username}:{})})
  const cred=await navigator.credentials.create({publicKey:{challenge:bytes(o.challenge),rp:{id:o.rpId,name:'Same Table'},
   user:{id:new TextEncoder().encode(o.userId),name:o.name,displayName:o.name},
+  // The account's passkeys: a phone that already holds one refuses (InvalidStateError) instead of replacing it.
+  excludeCredentials:(o.excludeCredentials||[]).map(id=>({type:'public-key',id:bytes(id)})),
   pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
   authenticatorSelection:{residentKey:'required',userVerification:'required'},attestation:'none',timeout:300000}})
  const r=cred.response
@@ -180,7 +198,7 @@ async function offerPasskey(){
  const a=(await call({action:'account'}).catch(()=>({}))).account
  if(!a || a.passkeys.length)return
  modal('Add a passkey',`<p>Next time, sign in with Face ID, fingerprint or your screen lock. Nothing to remember.</p>
- <button class="primary" onclick="addPasskey()">${icon('key')} Add a passkey</button><button onclick="dlg.close()">Not now</button>`)
+ <button class="primary" data-action="add-passkey">${icon('key')} Add a passkey</button><button data-action="close">Not now</button>`)
 }
 async function afterSignIn(){
  await useGuestLocation()
@@ -217,9 +235,17 @@ function setPassword(current){
  <small>At least 12 characters.</small><button class="primary">Save password</button></form>`)
  $('#passwordForm').onsubmit=e=>{e.preventDefault();request('set-password',Object.fromEntries(new FormData(e.target)))}
 }
-function addEmail(){
- modal('Add your email',`<form class="stack" id="emailForm"><p>Sign in on a new phone with a code sent to this address. Other diners never see it.</p>${emailField}${codeField}<button class="primary">Send code →</button></form>`)
- $('#emailForm').onsubmit=e=>{e.preventDefault();codeStep(e.target,{},()=>{})}
+// Changing an email that is already set needs the current password, unless you signed in during the last 15 minutes.
+function addEmail(change,password){
+ modal(change?'Change your email':'Add your email',`<form class="stack" id="emailForm"><p>${change?'We send a code to the new address.':'Sign in on a new phone with a code sent to this address.'} Other diners never see it.</p>${emailField}
+ ${change&&password?'<label>Current password<input name="current" type="password" maxlength="200" autocomplete="current-password"></label><small>Not needed if you signed in during the last 15 minutes.</small>':''}
+ ${change&&!password?'<small>Signed in more than 15 minutes ago? Sign out and in again first.</small>':''}
+ ${codeField}<button class="primary">Send code →</button></form>`)
+ $('#emailForm').onsubmit=e=>{
+  e.preventDefault()
+  const {current}=Object.fromEntries(new FormData(e.target))
+  codeStep(e.target,current===undefined?{}:{current},()=>{})
+ }
 }
 const day=t=>new Date(t).toLocaleDateString('en-GB',{timeZone,day:'numeric',month:'short',year:'numeric'})
 // Removed here, and the phone's password manager is told so it can drop it too (where supported).
@@ -234,12 +260,13 @@ async function showAccount(){
  if(!a || !box.isConnected)return
  box.innerHTML=`<h2>${icon('key')} Sign-in</h2><p>Username <b>${escapeText(a.username)}</b></p>
  <p>${a.password?`${icon('check')} Password set`:'No password'}</p>
- <button type="button" onclick="setPassword(${a.password})">${a.password?'Change password':'Set a password'}</button>
+ <button type="button" data-action="password" data-current="${a.password}">${a.password?'Change password':'Set a password'}</button>
  ${a.passkeys.length?`<ul class="passkeys">${a.passkeys.map(k=>`<li>${icon('key')}<span><b>${escapeText(k.name||'Passkey')}</b><small>Added ${day(k.created)}${k.used?' · last used '+day(k.used):''}</small></span>
-  <button type="button" class="link" onclick="removePasskey('${k.id}')">Remove</button></li>`).join('')}</ul>`:'<p>No passkey yet.</p>'}
- ${hasPasskeys()?`<button type="button" onclick="addPasskey()">${icon('key')} ${a.passkeys.length?'Add a passkey on this device':'Add a passkey'}</button>`:''}
+  <button type="button" class="link" data-action="remove-passkey" data-id="${escapeText(k.id)}">Remove</button></li>`).join('')}</ul>`:'<p>No passkey yet.</p>'}
+ ${hasPasskeys()?`<button type="button" data-action="add-passkey">${icon('key')} ${a.passkeys.length?'Add a passkey on this device':'Add a passkey'}</button>`:''}
  ${a.google?`<p>${icon('check')} Google connected</p>`:''}
- ${a.email?`<p>Email <b>${escapeText(a.email)}</b></p>`:a.emailLogin?'<button type="button" onclick="addEmail()">Add your email</button><small>To sign in on a new phone.</small>':''}`
+ ${a.email?`<p>Email <b>${escapeText(a.email)}</b></p>${a.emailLogin?`<button type="button" data-action="add-email" data-change="true" data-password="${a.password}">Change email</button>`:''}`:
+  a.emailLogin?'<button type="button" data-action="add-email">Add your email</button><small>To sign in on a new phone.</small>':''}`
 }
 // R4: only meet people of my own gender. Remembered from the last seat or search.
 let same=false
@@ -281,13 +308,13 @@ async function guestPlaces(attempt=0){
   const result=await call({action:'nearby',loc:guestLocation,walk:guestWalk,from:start,to:end})
   if(!current())return
   const loading=result.mapStatus==='loading' && attempt<13
-  const status=loading?'Checking OpenStreetMap…':result.mapStatus!=='ready'?'Map service unavailable. Try again shortly.':
+  const status=typeof result.error==='string'?escapeText(result.error):loading?'Checking OpenStreetMap…':result.mapStatus!=='ready'?'Map service unavailable. Try again shortly.':
    result.nearby.length?'':'No places found for this time. Try a longer walk.'
-  box.innerHTML=`<div class="row"><strong>Nearby places</strong><select aria-label="Walking time" onchange="guestWalk=Number(this.value);guestPlaces()">${[5,10,15,20].map(n=>`<option value="${n}" ${n===guestWalk?'selected':''}>${n} min walk</option>`).join('')}</select></div>
+  box.innerHTML=`<div class="row"><strong>Nearby places</strong><select aria-label="Walking time" data-action="guest-walk">${[5,10,15,20].map(n=>`<option value="${n}" ${n===guestWalk?'selected':''}>${n} min walk</option>`).join('')}</select></div>
   <small>${when({start,end})} · Vienna</small>
   ${result.nearby.slice(0,5).map(v=>`<div class="spot-row"><strong>${escapeText(v.name)}</strong><small>${details(v)}</small></div>`).join('')}
   ${status?`<small>${status}</small>`:''}
-  ${loading?'':`<button onclick="guestPlaces()">Refresh places</button>`}`
+  ${loading?'':`<button data-action="guest-places">Refresh places</button>`}`
   if(loading)setTimeout(()=>{if(current())guestPlaces(attempt+1)},3500)
  }catch(e){if(current())box.textContent=e.name==='Error'?e.message:'Couldn’t load places. Try again.'}
 }
@@ -304,7 +331,7 @@ const methodNames={password:'Password',passkey:'Passkey',google:'Google'}
 function joinForm(){
  const methods=['password',...(hasPasskeys()?['passkey']:[]),...(state.googleLogin?['google']:[])]
  if(!methods.includes(joinMethod))joinMethod='password'
- const tabs=methods.length>1?`<div class="tabs days">${methods.map(m=>`<button type="button" aria-pressed="${m===joinMethod}" onclick="joinMethod='${m}';render()">${methodNames[m]}</button>`).join('')}</div>`:''
+ const tabs=methods.length>1?`<div class="tabs days">${methods.map(m=>`<button type="button" aria-pressed="${m===joinMethod}" data-action="join-method" data-method="${m}">${methodNames[m]}</button>`).join('')}</div>`:''
  if(joinMethod==='google')return tabs+'<p>Use your Google account. Same Table only receives your email address.</p>'+googleButton()
  const mail=state.emailLogin,password=joinMethod==='password'
  return tabs+`<form class="stack" id="join">
@@ -321,10 +348,10 @@ function signInForm(){
  return `<form class="stack" id="password">
  <label>Username or email<input name="username" required maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
  <label>Password<input name="password" type="password" required maxlength="200" autocomplete="current-password"></label>
- ${state.emailLogin?'<button type="button" class="link forgot" onclick="forgotPassword()">Forgot password?</button>':''}
+ ${state.emailLogin?'<button type="button" class="link forgot" data-action="forgot">Forgot password?</button>':''}
  <button class="primary">Sign in</button></form>
  ${others?'<p class="or"><span>or</span></p>':''}
- ${hasPasskeys()?`<button type="button" class="method" onclick="signInPasskey(this)">${icon('key')} Sign in with a passkey</button>`:''}
+ ${hasPasskeys()?`<button type="button" class="method" data-action="passkey-sign-in">${icon('key')} Sign in with a passkey</button>`:''}
  ${state.googleLogin?googleButton():''}`
 }
 function signIn(){
@@ -332,7 +359,7 @@ function signIn(){
  <section class="discover stack">
  <h1>One meal,<br><em>two seats.</em></h1>
  <p>Find a café in Vienna and someone nearby to share a meal with.</p>
- <button class="primary" type="button" id="guestGPS" onclick="findNearby()">${icon('pin')} Use my location</button>
+ <button class="primary" type="button" id="guestGPS" data-action="find-nearby">${icon('pin')} Use my location</button>
  <small>Browse places without an account. We round your location to about 100 metres. Other diners never see it.</small>
  <div id="guestPlaces" class="stack" role="status"></div>
  </section>
@@ -341,7 +368,7 @@ function signIn(){
  <h2>${joining?'Join Same Table':'Sign in'}</h2>
  <p>${joining?'Choose how you sign in. Every account has its own username.':'Continue to your Same Table account.'}</p>
  ${joining?joinForm():signInForm()}
- <p class="switch">${joining?'Already registered?':'Need an account?'} <button type="button" class="link" onclick="joining=${!joining};render()">${joining?'Sign in':'Create an account'}</button></p></div></div>`
+ <p class="switch">${joining?'Already registered?':'Need an account?'} <button type="button" class="link" data-action="switch-form">${joining?'Sign in':'Create an account'}</button></p></div></div>`
  if(guestLocation)guestPlaces()
  const join=$('#join'),password=$('#password')
  if(join)join.onsubmit=async e=>{
@@ -393,11 +420,11 @@ function render(){
  if(!state.me || page==='profile'){
   const p=state.me||{}
   main.innerHTML=`<div class="welcome"><h1>${p.name?'Your profile':'Share a meal'}</h1><p>${p.name?'Help your guest recognise you.':'Choose what other diners will see.'}</p></div>
-  <form class="stack panel narrow"><div class="person"><div id="avatar">${face(looks[3])}</div><button type="button" onclick="editFace()">Design your avatar</button></div>
+  <form class="stack panel narrow"><div class="person"><div id="avatar">${face(looks[3])}</div><button type="button" data-action="avatar">Design your avatar</button></div>
   ${[['name','First name','Alex'],['job','What you do','Designer'],['topics','Conversation topics','Films, hiking, coffee']].map(([key,title,hint])=>`<label>${title}<input required maxlength="${key==='name'?24:80}" placeholder="${hint}" name="${key}" value="${escapeText(p[key]||'')}"></label>`).join('')}
   <label>Your gender<select name="gender" required><option value="">Choose one</option>${['Woman','Man','Nonbinary'].map(g=>`<option ${g===p.gender?'selected':''}>${g}</option>`).join('')}</select></label>
   ${globalThis.STATIC_SITE?'<small>Demo changes stay in this browser.</small>':''}
-  <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" onclick="installHelp()">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" onclick="if(confirm(\'Sign out of Same Table on this device?\'))request(\'logout\')">Sign out</button>'}</form>
+  <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" data-action="install">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" data-action="sign-out">Sign out</button>'}</form>
   ${p.name && !globalThis.STATIC_SITE?'<div class="panel narrow stack" id="account"></div>':''}`
   if(p.name && !globalThis.STATIC_SITE)showAccount()
   $('form').onsubmit=e=>{
@@ -413,34 +440,34 @@ function render(){
  if(state.plan && page==='plan')return planView(state.plan)
  if(!state.me.located && page==='home')return whereView()
  if(page==='plan'){
-  main.innerHTML=endedCard()+`<div class="panel narrow stack"><h2>No plans yet</h2><button class="primary" onclick="home()">Find a table</button></div>`+feedback()+historyPanel()
+  main.innerHTML=endedCard()+`<div class="panel narrow stack"><h2>No plans yet</h2><button class="primary" data-action="find">Find a table</button></div>`+feedback()+historyPanel()
   return
  }
  const today=date(Date.now()),tomorrow=date(Date.parse(today+'T12:00Z')+86400000)
  const reach=state.me.walk
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
  const plan=state.plan
- const left=plan?`<div class="panel stack"><h2>${icon(marks[plan.status])} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" onclick="myTable()">Go to my table →</button></div>`:''
+ const left=plan?`<div class="panel stack"><h2>${icon(marks[plan.status])} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" data-action="plans">Go to my table →</button></div>`:''
  main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}${endedCard()}
  <div class="layout">${left}<div class="panel stack" ${plan?'hidden':''}><h2>${icon('time')} Your time</h2>
- <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" onclick="setDay('${d}')">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
- <div class="split"><label>From<input type="time" value="${clock(start)}" onchange="setTime(this,0)"></label><label>Until<input type="time" value="${clock(end)}" onchange="setTime(this,1)"></label></div>
+ <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" data-action="day" data-day="${d}">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
+ <div class="split"><label>From<input type="time" value="${clock(start)}" data-action="from"></label><label>Until<input type="time" value="${clock(end)}" data-action="until"></label></div>
  <small>Vienna time · Allow at least 30 minutes.</small>
- <label>Walking distance<select onchange="settings({walk:Number(this.value)})">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
- <button onclick="locate()">${icon('pin')} Use my location</button>
+ <label>Walking distance<select data-action="walk">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
+ <button data-action="locate">${icon('pin')} Use my location</button>
  <small role="status">${gpsMessage||'Walking times are estimates. Your location stays hidden from other diners.'}</small>
  ${genderField('hostGender')}
- <label class="check"><input type="checkbox" ${same?'checked':''} onchange="same=this.checked;render()">Only people of my gender</label>
+ <label class="check"><input type="checkbox" ${same?'checked':''} data-action="same">Only people of my gender</label>
  ${plan?'':nearbyPanel()}
- <button class="primary" onclick="openSeat()">Choose a place →</button>
-  <button class="choice" onclick="post(null,true)"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
- <button class="choice" onclick="post(null,false)"><b>Choose for us →</b><small>We look for one person and choose the café for you both.</small></button>
+ <button class="primary" data-action="open-seat">Choose a place →</button>
+  <button class="choice" data-action="find-someone"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
+ <button class="choice" data-action="choose-for-us"><b>Choose for us →</b><small>We look for one person and choose the café for you both.</small></button>
  <small>Choose a place now or find someone first and decide together.</small></div>
- <div class="stack"><div class="row"><h2>Open seats</h2>${plan?'':'<button onclick="openSeat()">＋ Open a seat</button>'}</div>
- ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" onclick="act('join','${x.id}',{same})">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" onclick="openSeat()">Open a seat</button></article>`}</div></div>${feedback()}`
+ <div class="stack"><div class="row"><h2>Open seats</h2>${plan?'':'<button data-action="open-seat">＋ Open a seat</button>'}</div>
+ ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" data-action="open-seat">Open a seat</button></article>`}</div></div>${feedback()}`
 }
 function genderField(id){
- return `<label>Your gender<select id="${id}" onchange="settings({gender:this.value})">${['Woman','Man','Nonbinary'].map(g=>`<option ${g===state.me.gender?'selected':''}>${g}</option>`).join('')}</select></label>`
+ return `<label>Your gender<select id="${id}" data-action="gender">${['Woman','Man','Nonbinary'].map(g=>`<option ${g===state.me.gender?'selected':''}>${g}</option>`).join('')}</select></label>`
 }
 function settings(change){
  return request('settings',{walk:state.me.walk,...change})
@@ -488,13 +515,13 @@ function autoLocate(){
 function nearbyPanel(){
  const current=state.window?.[0]===start && state.window?.[1]===end
  const rows=current?state.nearby:[]
- const message=locating?'Waiting for GPS…':!current?'Refresh to see places for this time.':state.mapStatus==='loading'?'Loading nearby places…':state.mapStatus==='unavailable'?'Map service unavailable. Try again in 90 seconds.':rows.length?'':'No places found for this time. Try a longer walk or another time.'
+ const message=locating?'Waiting for GPS…':!current?'Refresh to see places for this time.':state.mapStatus==='loading'?'Loading nearby places…':state.mapStatus==='outside'?'Places are only available in Vienna.':state.mapStatus==='unavailable'?'Map service unavailable. Try again in 90 seconds.':rows.length?'':'No places found for this time. Try a longer walk or another time.'
  return `<article class="stack" id="nearby"><h2>Nearby places</h2><small>Cafés & restaurants · OpenStreetMap</small>
  <small>My location · ${state.me.walk} min walk</small>
  ${message?`<small role="status">${message}</small>`:''}
- ${locating?'':rows.slice(0,3).map(v=>`<div class="row"><div><strong>${escapeText(v.name)}</strong><br><small>${details(v)}</small></div><button onclick="openSeat(${v.i})">Open here</button></div>`).join('')}
- ${rows.length>3?'<button onclick="openSeat()">See all nearby places</button>':''}
- ${!locating && message?'<button onclick="request()">Refresh places</button>':''}</article>`
+ ${locating?'':rows.slice(0,3).map(v=>`<div class="row"><div><strong>${escapeText(v.name)}</strong><br><small>${details(v)}</small></div><button data-action="open-seat" data-venue="${v.i}">Open here</button></div>`).join('')}
+ ${rows.length>3?'<button data-action="open-seat">See all nearby places</button>':''}
+ ${!locating && message?'<button data-action="refresh">Refresh places</button>':''}</article>`
 }
 // Without the real location the app cannot show anything nearby: one simple screen.
 function whereView(){
@@ -503,7 +530,7 @@ function whereView(){
  <div class="panel narrow stack"><p>We save an approximate position for nearby places and tables. Other diners never see it.</p>
  ${gpsMessage?'<p role="status">'+gpsMessage+'</p>':''}
  ${off?'<p class="notice">Location is blocked. Allow it for this site in your phone’s settings, then tap below.</p>':''}
- <button class="primary" onclick="locate()">${icon('pin')} Share my location</button></div>`
+ <button class="primary" data-action="locate">${icon('pin')} Share my location</button></div>`
 }
 function timestamp(d,t){
  const utc=Date.parse(d+'T'+t+'Z')
@@ -544,8 +571,10 @@ function historyPanel(){
  ${x.person?face(x.person.look):`<span class="mark">${icon(x.status==='expired'?'time':'close')}</span>`}
  <span><b>${what(x)}</b><small>${x.place?escapeText(x.place.name)+' · ':''}${pastWhen(x)}</small></span></li>`).join('')}</ul></div>`
 }
+// On a suggestion the server says only how the guest's walk compares with yours, never their minutes.
+const guestWalks={same:'similar walk',longer:'longer walk',shorter:'shorter walk'}
 function details(v){
- const walks=v.guestWalk ? 'You ~'+v.walk+' min · Guest ~'+v.guestWalk+' min' : '~'+v.walk+' min walk'
+ const walks=Object.hasOwn(guestWalks,v.guestWalk??'') ? 'You ~'+v.walk+' min · Guest: '+guestWalks[v.guestWalk] : '~'+v.walk+' min walk'
  const hours={open:'Scheduled open',closed:'Unavailable',unknown:'Check hours'}
  return (v.osm && /^(node|way)\/\d+$/.test(v.osm)?'<a href="https://www.openstreetmap.org/'+v.osm+'" target="_blank" rel="noreferrer">Map ↗</a> · ':'')+walks+' · '+hours[v.hours]
 }
@@ -572,7 +601,7 @@ async function openSeat(preferred){
   if(!options.some(v=>v.i===preferred))return alert('This place is no longer available.')
   options.sort((a,b)=>Number(b.i===preferred)-Number(a.i===preferred))
  }
- modal('Open a seat',`<strong>${when({start,end})}</strong><small>Your gender · ${state.me.gender} <button class="link" onclick="dlg.close();$('#hostGender').focus()">Change</button></small>${picker(options)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>The first guest to join confirms the meal.</p><button class="primary" onclick="post(venue(),false,$('#late').checked)">Open a seat</button>`)
+ modal('Open a seat',`<strong>${when({start,end})}</strong><small>Your gender · ${state.me.gender} <button class="link" data-action="change-gender">Change</button></small>${picker(options)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>The first guest to join confirms the meal.</p><button class="primary" data-action="post-here">Open a seat</button>`)
 }
  const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
 const marks={open:'coffee',waiting:'find',proposal:'magic',confirmed:'check'}
@@ -588,7 +617,7 @@ function seatPair(x){
 // Turn a search into an open seat at a café of your choice, same time.
 function pickNow(id,from,to){
  if(!state.nearby.length)return modal('No cafés available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
- modal('Pick a café now',`<strong>${when({start:from,end:to})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>We stop searching and open a seat there. The first person nearby to join gets it.</p><button class="primary" onclick="switchToSeat('${id}',${from},${to})">Open a seat here</button>`)
+ modal('Pick a café now',`<strong>${when({start:from,end:to})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>We stop searching and open a seat there. The first person nearby to join gets it.</p><button class="primary" data-action="switch" data-id="${id}" data-from="${from}" data-to="${to}">Open a seat here</button>`)
 }
 async function switchToSeat(id,from,to){
  const choice=venue(),late=$('#late').checked
@@ -598,20 +627,20 @@ async function switchToSeat(id,from,to){
 function post(place,pick,late=false){if(locating)return alert("Wait for GPS to finish.");request('post',{start,end,place,pick,late,same})}
 function act(action,id,extra={}){request(action,{id,...extra})}
 function block(x){
- return `<button class="link" onclick="if(confirm('Hide each other and cancel any shared plan?'))act('block','${x.id}')">Block</button>`
+ return `<button class="link" data-action="block" data-id="${x.id}">Block</button>`
 }
 function planView(x){
  const confirmed=x.status==='confirmed'
  let content=''
  if(x.status==='proposal'){
-  content=!x.options.length?'<p>No suitable café remains. Skip to find another plan.</p>':x.accepted||!x.ready?'<p>Waiting for your guest to reply.</p>':`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" onclick="act('yes','${x.id}',{place:venue()})">Yes, count me in</button>`
-  content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button onclick="act('skip','${x.id}')">No, next one</button>`
+  content=!x.options.length?'<p>No suitable café remains. Skip to find another plan.</p>':x.accepted||!x.ready?'<p>Waiting for your guest to reply.</p>':`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
+  content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button data-action="skip" data-id="${x.id}">No, next one</button>`
  }
  if(x.status==='open')content='<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
  if(x.status==='waiting')content=`<p>We’re looking for one person who is free at this time within ${state.me.walk} min of you. As soon as we find someone, ${x.wantsPick?'you pick one of 3 cafés near you both':'we pick a café near you both'}, and you both say yes.</p>
- <small>The search ends at ${clock(x.start-900000)} if nobody is found. You can leave this screen; we keep looking.</small>
- <div class="row"><button onclick="home()">Back to start</button><button onclick="pickNow('${x.id}',${x.start},${x.end})">Pick a café now instead</button></div>`
- const actions=`<div class="row"><button onclick="if(confirm('Cancel this plan?'))act('cancel','${x.id}')">Cancel plan</button>${x.removable?`<button class="link" onclick="if(confirm('Remove your guest? The seat opens again.'))act('remove','${x.id}')">Remove guest</button>`:''}${x.person?block(x):''}</div>`
+ <small>The search ends at ${clock(Math.max(x.start-900000,x.end-3600000))} if nobody is found. You can leave this screen; we keep looking.</small>
+ <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Pick a café now instead</button></div>`
+ const actions=`<div class="row"><button data-action="cancel" data-id="${x.id}">Cancel plan</button>${x.removable?`<button class="link" data-action="remove" data-id="${x.id}">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
   main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`+historyPanel()
   return
@@ -623,10 +652,10 @@ function planView(x){
  <p>You and ${escapeText(x.person.name)}</p>${place(x)}</div>
  <div class="panel stack"><h2>Find each other</h2>
  <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small></div></div>
- <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button onclick="showMe()">Show my avatar</button></div>
+ <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button data-action="show-me">Show my avatar</button></div>
  <small>Opens Google Maps. <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/${x.place.osm}">Also on OpenStreetMap</a>.</small>
  <h3>Quick messages</h3>${x.messages.map(t=>`<p><b>${t.mine?'You':escapeText(x.person.name)}</b> · ${messages[t.code]}${t.at?` <small>${clock(t.at)}</small>`:''}</p>`).join('')||'<small>No messages yet. Tap one when you arrive.</small>'}
- <div class="split">${messages.map((t,i)=>`<button onclick="act('message','${x.id}',{code:${i}})">${t}</button>`).join('')}</div>
+ <div class="split">${messages.map((t,i)=>`<button data-action="message" data-id="${x.id}" data-code="${i}">${t}</button>`).join('')}</div>
  ${actions}</div>${historyPanel()}</div>`
 }
 function showMe(){
@@ -639,16 +668,58 @@ function endedCard(){
  return `<div class="panel narrow stack ended"><h2>${icon('time')} ${e.place?'Your seat has closed':'No match this time'}</h2>
  <p>${e.place?`<b>${escapeText(e.place.name)}</b> · `:''}${pastWhen(e)}</p>
  <p>It was a quiet time nearby. Try another time, or a longer walk to reach more people.</p>
- <button class="primary" onclick="page='home';act('dismiss','${e.id}')">Find another time</button></div>`
+ <button class="primary" data-action="dismiss" data-id="${e.id}">Find another time</button></div>`
 }
 function feedback(){
  const p=state.past
  if(!p)return ''
- return `<div class="panel narrow stack"><h2>How was your meal with ${escapeText(p.person.name)}?</h2><small>Private. ${escapeText(p.person.name)} never sees it. Our team reviews reports.</small><input id="note" maxlength="400" placeholder="Optional note">${['All good','Did not show up','Unwanted flirting','Something felt off'].map((t,i)=>`<button onclick="act('feedback','${p.id}',{code:${i},note:$('#note').value})">${t}</button>`).join('')}</div>`
+ return `<div class="panel narrow stack"><h2>How was your meal with ${escapeText(p.person.name)}?</h2><small>Private. ${escapeText(p.person.name)} never sees it. Our team reviews reports.</small><input id="note" maxlength="400" placeholder="Optional note">${['All good','Did not show up','Unwanted flirting','Something felt off'].map((t,i)=>`<button data-action="feedback" data-id="${p.id}" data-code="${i}">${t}</button>`).join('')}</div>`
 }
-// Google sign-in comes back to /?error=… when it did not work.
+// The CSP allows no inline handlers: controls name their step in data-action, and one listener per event type runs it.
+const clicks={
+ close:()=>dlg.close(),
+ logo:(el,e)=>{e.preventDefault();goHome()},
+ find:()=>home(),plans:()=>myTable(),profile:()=>profile(),avatar:()=>editFace(),qr:()=>showQR(),
+ install:()=>installHelp(),notes:()=>allowNotes(),refresh:()=>request(),
+ 'add-passkey':()=>addPasskey(),'remove-passkey':el=>removePasskey(el.dataset.id),
+ password:el=>setPassword(el.dataset.current==='true'),'add-email':el=>addEmail(el.dataset.change==='true',el.dataset.password==='true'),
+ 'find-nearby':()=>findNearby(),'guest-places':()=>guestPlaces(),
+ 'join-method':el=>{joinMethod=el.dataset.method;render()},'switch-form':()=>{joining=!joining;render()},
+ forgot:()=>forgotPassword(),'passkey-sign-in':el=>signInPasskey(el),
+ 'sign-out':()=>{if(confirm('Sign out of Same Table on this device?'))request('logout')},
+ day:el=>setDay(el.dataset.day),locate:()=>locate(),
+ 'open-seat':el=>openSeat(el.dataset.venue===undefined?undefined:Number(el.dataset.venue)),
+ 'find-someone':()=>post(null,true),'choose-for-us':()=>post(null,false),
+ 'change-gender':()=>{dlg.close();$('#hostGender').focus()},'post-here':()=>post(venue(),false,$('#late').checked),
+ 'pick-now':el=>pickNow(el.dataset.id,Number(el.dataset.from),Number(el.dataset.to)),
+ switch:el=>switchToSeat(el.dataset.id,Number(el.dataset.from),Number(el.dataset.to)),
+ join:el=>act('join',el.dataset.id,{same}),
+ block:el=>{if(confirm('Hide each other and cancel any shared plan?'))act('block',el.dataset.id)},
+ yes:el=>act('yes',el.dataset.id,{place:venue()}),skip:el=>act('skip',el.dataset.id),
+ cancel:el=>{if(confirm('Cancel this plan?'))act('cancel',el.dataset.id)},
+ remove:el=>{if(confirm('Remove your guest? The seat opens again.'))act('remove',el.dataset.id)},
+ 'show-me':()=>showMe(),message:el=>act('message',el.dataset.id,{code:Number(el.dataset.code)}),
+ dismiss:el=>{page='home';act('dismiss',el.dataset.id)},
+ feedback:el=>act('feedback',el.dataset.id,{code:Number(el.dataset.code),note:$('#note').value}),
+ feature:el=>chooseFeature(Number(el.dataset.k),Number(el.dataset.j)),facial:el=>chooseFacial(Number(el.dataset.j)),
+ 'save-avatar':()=>saveAvatar()
+}
+const changes={
+ 'guest-walk':el=>{guestWalk=Number(el.value);guestPlaces()},
+ from:el=>setTime(el,0),until:el=>setTime(el,1),
+ walk:el=>settings({walk:Number(el.value)}),gender:el=>settings({gender:el.value}),
+ same:el=>{same=el.checked;render()},glasses:el=>chooseFeature(4,el.checked)
+}
+for(const [type,table] of [['click',clicks],['change',changes]])
+ document.addEventListener(type,e=>{
+  const el=e.target.closest?.('[data-action]'),run=el && Object.hasOwn(table,el.dataset.action) && table[el.dataset.action]
+  if(run)run(el,e)
+ })
+// Google sign-in comes back to /?error=<code> when it did not work. Only these fixed sentences are shown, never the link's text.
+const googleErrors={'google-unavailable':'Google sign-in is not available yet.','google-cancelled':'Google sign-in was cancelled.',
+ 'google-expired':'Google sign-in expired. Try again.','google-failed':'Google sign-in failed. Try again.'}
 const returned=globalThis.location?.search && new URLSearchParams(location.search).get('error')
-if(returned){history.replaceState(null,'','/');alert(returned)}
+if(returned){history.replaceState(null,'','/');alert(Object.hasOwn(googleErrors,returned)?googleErrors[returned]:googleErrors['google-failed'])}
 if(!globalThis.STATIC_SITE)request().then(()=>autoLocate())
 // Ask the server every 3 s while a plan is under way, every 15 s otherwise (free request limit),
 // never while the app is in the background, and at once when it comes back.
@@ -656,13 +727,26 @@ function due(){
  const busy=state.plan && ['open','waiting','proposal','confirmed'].includes(state.plan.status)
  return Date.now()-lastPoll>=(busy||state.mapStatus==='loading'||Date.now()-lastChange<60000?3000:15000)
 }
+// An app left open for hours keeps a meal window that has passed: start over from the next free slot.
+function freshWindow(){
+ if(start<=Date.now() && !dlg.open)defaultWindow()
+}
 function poll(force){
  if(dlg.open || page==='profile' || !state.me || document.hidden ||
   document.querySelector('input:focus,select:focus') || $('#note')?.value || !(force||due()))return
  lastPoll=Date.now()
+ freshWindow()
  request('read',{},true).then(changed=>{if(changed)autoLocate()})
 }
-setInterval(poll,3000)
-globalThis.addEventListener?.('visibilitychange',()=>{if(!document.hidden){poll(true);autoLocate()}})
-if(!globalThis.STATIC_SITE && globalThis.navigator?.serviceWorker && globalThis.location?.protocol!=='file:')
+// After a deploy the new service worker takes over at once (sw.js): reload into the new app.js
+// at a calm moment, so an old page never keeps talking to the new API.
+let updated=false
+const idle=()=>!dlg.open && page!=='profile' && !pending && !document.querySelector('input:focus,select:focus,textarea:focus') &&
+ !Array.from(main.querySelectorAll('input')).some(i=>i.type==='checkbox'?i.checked!==i.defaultChecked:i.value!==i.defaultValue)
+setInterval(()=>updated && idle()?location.reload():poll(),3000)
+globalThis.addEventListener?.('visibilitychange',()=>{if(!document.hidden){freshWindow();poll(true);autoLocate()}})
+if(!globalThis.STATIC_SITE && globalThis.navigator?.serviceWorker && globalThis.location?.protocol!=='file:'){
+ const controlled=!!navigator.serviceWorker.controller
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{updated=controlled})
  navigator.serviceWorker.register('sw.js').catch(()=>{})
+}

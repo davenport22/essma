@@ -8,20 +8,20 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#204e3d">
 <link rel="stylesheet" href="style.css">
-<header><a class="brand" href="/" onclick="event.preventDefault();goHome()"><img src="plate.svg" width="54" alt="">Same Table</a>
+<header><a class="brand" href="/" data-action="logo"><img src="plate.svg" width="54" alt="">Same Table</a>
 <small>Vienna · Local</small><nav hidden>
-<button id="find" onclick="home()">Find a table</button>
-<button id="plans" onclick="myTable()">My table</button>
-<div class="identity"><button id="portrait" aria-label="Design your avatar" onclick="editFace()"></button><button id="me" onclick="profile()">Profile</button></div></nav></header>
+<button id="find" data-action="find">Find a table</button>
+<button id="plans" data-action="plans">My table</button>
+<div class="identity"><button id="portrait" aria-label="Design your avatar" data-action="avatar"></button><button id="me" data-action="profile">Profile</button></div></nav></header>
 <main><p class="welcome" role="status">Opening Same Table…</p></main>
 <div id="toast" role="status" aria-live="polite"></div>
 <aside>
- <button type="button" class="share" onclick="showQR()">
+ <button type="button" class="share" data-action="qr">
  <img src="app-qr.svg" width="104" height="104" alt="QR code that opens Same Table">
  <span><strong>Share Same Table</strong><br>Scan with a phone camera to open the app. Tap to enlarge.</span></button>
 </aside>
-<dialog><div class="row"><h2 id="heading"></h2><button aria-label="Close" onclick="dlg.close()">✕</button></div><section class="stack"></section></dialog>
-<footer><span>Vienna · Walks are estimates. Check hours before leaving. Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors.</span> <button onclick="installHelp()">Add to home screen</button></footer>
+<dialog aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button aria-label="Close" data-action="close">✕</button></div><section class="stack"></section></dialog>
+<footer><span>Vienna · Walks are estimates. Check hours before leaving. Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors.</span> <button data-action="install">Add to home screen</button></footer>
 <script src="ui.js"></script>
 <script src="app.js"></script>
 </html>

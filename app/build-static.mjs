@@ -2,12 +2,21 @@
 //   default   the app talks to /api (functions/api.js with the D1 database)
 //   --demo    browser-only demo without a server: data stays in one browser (two tabs = two people)
 // No map download here: places load live around each person (live-places.mjs).
-import {mkdirSync,readdirSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs'
+import {mkdirSync,readdirSync,copyFileSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 const args=process.argv.slice(2)
 const demo=args.includes('--demo')
 const out=args.find(a=>!a.startsWith('--'))||'_site', app=new URL('./',import.meta.url)
 mkdirSync(out,{recursive:true})
-for(const f of readdirSync(new URL('public/',app))) copyFileSync(new URL('public/'+f,app),out+'/'+f)
+// Only files under version control ship (never a stray .DS_Store or local note); outside a git checkout, the whole folder.
+let files=[]
+try {
+  files=execFileSync('git',['ls-files','-z','public'],{cwd:fileURLToPath(app),encoding:'utf8',stdio:['ignore','pipe','ignore']})
+    .split('\0').filter(Boolean).map(f=>f.slice('public/'.length)).filter(f=>existsSync(new URL('public/'+f,app)))
+} catch {}
+if(!files.length) files=readdirSync(new URL('public/',app))
+for(const f of files) copyFileSync(new URL('public/'+f,app),out+'/'+f)
 let html=readFileSync(new URL('public/index.html',app),'utf8')
 if(demo) {
   // A local vienna.json (from app/import-osm.mjs, run by hand) is used if present.
@@ -28,7 +37,7 @@ writeFileSync(out+'/index.html',html)
 writeFileSync(out+'/_headers',`/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; connect-src 'self'${demo?' https://overpass-api.de https://overpass.private.coffee https://nominatim.openstreetmap.org':''}; style-src 'self' 'unsafe-inline'; script-src 'self'; script-src-attr 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'
+  Content-Security-Policy: default-src 'self'; connect-src 'self'${demo?' https://overpass-api.de https://overpass.private.coffee https://nominatim.openstreetmap.org':''}; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'
 /*.mjs
   Content-Type: text/javascript; charset=utf-8
 `)

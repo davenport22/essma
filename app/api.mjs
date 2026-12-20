@@ -4,9 +4,10 @@
 // Accounts: username with a password (PBKDF2-SHA256), a passkey (WebAuthn, checked here with
 // WebCrypto) or Google. Once a mail sender is configured, a 6-digit email code confirms the
 // address at sign-up and signs in when a password is forgotten or on a new phone.
-import {initial,update,position,nearbyVenues,walks,close} from './model.mjs'
+import {initial,update,position,nearbyVenues,walks,close,Invalid} from './model.mjs'
 import {venueId} from './places.mjs'
-import {fetchMissing,mapStatus,tilesFor} from './live-places.mjs'
+import {fetchMissing,mapStatus,tilesFor,fallbackTTL} from './live-places.mjs'
+import {inVienna} from './places.mjs'
 
 
 const enc=new TextEncoder()
@@ -18,6 +19,8 @@ const bytes=s=>Uint8Array.from(atob(String(s).replaceAll('-','+').replaceAll('_'
 const minute=60000
 const day=24*3600000
 export const sessionDays=180
+// The session token from a Cookie header, or undefined.
+export const sessionToken=cookie=>cookie?.match(/(?:^|; *)session=([a-f0-9]{64})(?:;|$)/)?.[1]
 
 async function derive(password,salt,iterations) {
   const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits'])
@@ -30,11 +33,10 @@ function same(a,b) {
 }
 
 export const schema=[
-  'CREATE TABLE IF NOT EXISTS osm_tiles (tile TEXT PRIMARY KEY, fetched INTEGER NOT NULL, data TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS osm_tiles (tile TEXT PRIMARY KEY, fetched INTEGER NOT NULL, data TEXT NOT NULL, partial INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, body TEXT, version INTEGER NOT NULL DEFAULT 0)',
   `CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, salt TEXT NOT NULL,
-    hash TEXT NOT NULL, iterations INTEGER NOT NULL, created INTEGER NOT NULL,
-    failures INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, email TEXT, google TEXT)`,
+    hash TEXT NOT NULL, iterations INTEGER NOT NULL, created INTEGER NOT NULL, email TEXT, google TEXT)`,
   'CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL)',
   `CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, account TEXT NOT NULL, key TEXT NOT NULL,
     alg INTEGER NOT NULL, counter INTEGER NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, name TEXT)`,
@@ -42,7 +44,10 @@ export const schema=[
   `CREATE TABLE IF NOT EXISTS challenges (challenge TEXT PRIMARY KEY, type TEXT NOT NULL, account TEXT,
     username TEXT, expires INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS codes (email TEXT PRIMARY KEY, hash TEXT NOT NULL, purpose TEXT NOT NULL,
-    account TEXT, username TEXT, password TEXT, expires INTEGER NOT NULL, sent INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0)`
+    account TEXT, username TEXT, password TEXT, expires INTEGER NOT NULL, sent INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0)`,
+  'CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account)',
+  // Rate limits: key (e.g. 'login:<ip>') → requests in the window that ends at reset.
+  'CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL)'
 ]
 
 // db(sql,params,'first'|'run') → row | number of changed rows. Adapters below.
@@ -57,13 +62,29 @@ export function store(db) {
         try { await db(`ALTER TABLE accounts ADD COLUMN ${column} TEXT`,[],'run') } catch {}
       // Passkeys saved before they had a device name.
       try { await db('ALTER TABLE passkeys ADD COLUMN name TEXT',[],'run') } catch {}
+      // Map tiles saved before fallback rows were marked.
+      try { await db('ALTER TABLE osm_tiles ADD COLUMN partial INTEGER NOT NULL DEFAULT 0',[],'run') } catch {}
       await db('CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts(email)',[],'run')
       await db('CREATE UNIQUE INDEX IF NOT EXISTS accounts_google ON accounts(google)',[],'run')
     },
     tiles:keys=>db('SELECT tile,fetched,data FROM osm_tiles WHERE tile IN ('+keys.map(()=>'?').join(',')+')',keys,'all'),
+    // Fallback (partial) rows count for an hour and never replace a full Overpass tile: over an
+    // expired full tile they only postpone the next search, keeping its rows.
     saveTile:({tile,rows,partial},now)=>db(
-      'INSERT INTO osm_tiles(tile,fetched,data) VALUES(?,?,?) ON CONFLICT(tile) DO UPDATE SET fetched=excluded.fetched,data=excluded.data WHERE excluded.fetched>osm_tiles.fetched',
-      [tile,partial?now-6*day:now,JSON.stringify(rows)],'run'),
+      `INSERT INTO osm_tiles(tile,fetched,data,partial) VALUES(?,?,?,?) ON CONFLICT(tile) DO UPDATE SET fetched=excluded.fetched,
+        data=CASE WHEN excluded.partial=0 OR osm_tiles.partial=1 THEN excluded.data ELSE osm_tiles.data END,
+        partial=CASE WHEN excluded.partial=0 OR osm_tiles.partial=1 THEN excluded.partial ELSE 0 END
+        WHERE excluded.fetched>osm_tiles.fetched`,
+      [tile,partial?now-7*day+fallbackTTL:now,JSON.stringify(rows),partial?1:0],'run'),
+    // One more request under key: true while at most max fall in the current window of ms.
+    // One statement, so parallel requests cannot all read the same count.
+    hit:async(key,max,ms,now)=>(await db(`INSERT INTO limits (key,count,reset) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET
+      count=CASE WHEN limits.reset<=? THEN 1 ELSE limits.count+1 END, reset=CASE WHEN limits.reset<=? THEN excluded.reset ELSE limits.reset END
+      RETURNING count`,[key,now+ms,now,now],'first')).count<=max,
+    clearLimit:key=>db('DELETE FROM limits WHERE key=?',[key],'run'),
+    // Whether a limit key (see hit) is still in its window.
+    free:key=>db('DELETE FROM limits WHERE key=?',[key],'run'),
+    held:async(key,now)=>!!await db('SELECT 1 AS x FROM limits WHERE key=? AND reset>?',[key,now],'first'),
     state:()=>db('SELECT body, version FROM state WHERE id=1',[],'first'),
     // Optimistic write: only succeeds if nobody wrote since we read (one seat, one guest).
     async putState(body,version) {
@@ -80,8 +101,7 @@ export function store(db) {
     dropAccount:id=>db('DELETE FROM accounts WHERE id=?',[id],'run'),
     setEmail:(id,e)=>db('UPDATE accounts SET email=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM accounts WHERE email=?)',[e,id,e],'run'),
     setGoogle:(id,g)=>db('UPDATE accounts SET google=? WHERE id=? AND google IS NULL',[g,id],'run'),
-    setPassword:(id,p)=>db('UPDATE accounts SET salt=?, hash=?, iterations=?, failures=0, locked_until=0 WHERE id=?',[p.salt,p.hash,p.iterations,id],'run'),
-    failures:(u,n,until)=>db('UPDATE accounts SET failures=?, locked_until=? WHERE username=?',[n,until,u],'run'),
+    setPassword:(id,p)=>db('UPDATE accounts SET salt=?, hash=?, iterations=? WHERE id=?',[p.salt,p.hash,p.iterations,id],'run'),
     addPasskey:p=>db('INSERT INTO passkeys (id,account,key,alg,counter,created,name) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
       [p.id,p.account,p.key,p.alg,p.counter,p.created,p.name],'run'),
     passkey:id=>db('SELECT * FROM passkeys WHERE id=?',[id],'first'),
@@ -98,21 +118,27 @@ export function store(db) {
       const row=await db('SELECT * FROM challenges WHERE challenge=?',[challenge],'first')
       return row && row.expires>now && await db('DELETE FROM challenges WHERE challenge=?',[challenge],'run')===1 ? row : null
     },
-    // At most one code per address and minute; a new code replaces the old one.
+    // A new code replaces the old one (how often is up to sendCode's limits).
     async putCode(c,now) {
       await db('DELETE FROM codes WHERE expires<?',[now],'run')
-      return await db(`INSERT INTO codes (email,hash,purpose,account,username,password,expires,sent) VALUES (?,?,?,?,?,?,?,?)
+      await db(`INSERT INTO codes (email,hash,purpose,account,username,password,expires,sent) VALUES (?,?,?,?,?,?,?,?)
         ON CONFLICT(email) DO UPDATE SET hash=excluded.hash, purpose=excluded.purpose, account=excluded.account,
-        username=excluded.username, password=excluded.password, expires=excluded.expires, sent=excluded.sent, tries=0 WHERE codes.sent<=?`,
-        [c.email,c.hash,c.purpose,c.account,c.username,c.password,c.expires,now,now-minute],'run')===1
+        username=excluded.username, password=excluded.password, expires=excluded.expires, sent=excluded.sent, tries=0`,
+        [c.email,c.hash,c.purpose,c.account,c.username,c.password,c.expires,now],'run')
     },
-    code:e=>db('SELECT * FROM codes WHERE email=?',[e],'first'),
-    codeMiss:e=>db('UPDATE codes SET tries=tries+1 WHERE email=?',[e],'run'),
-    dropCode:e=>db('DELETE FROM codes WHERE email=?',[e],'run'),
+    // Uses up one of the 5 tries before the guess is compared: the row while tries are left, else null.
+    tryCode:(e,now)=>db('UPDATE codes SET tries=tries+1 WHERE email=? AND tries<5 AND expires>? RETURNING *',[e,now],'first'),
     takeCode:(e,hash)=>db('DELETE FROM codes WHERE email=? AND hash=?',[e,hash],'run'),
-    addSession:(t,id,expires)=>db('INSERT INTO sessions (token,account,expires) VALUES (?,?,?)',[t,id,expires],'run'),
+    // Expired sessions and rate limits are cleared whenever someone signs in.
+    async addSession(t,id,expires,now) {
+      await db('DELETE FROM sessions WHERE expires<=?',[now],'run')
+      await db('DELETE FROM limits WHERE reset<=?',[now],'run')
+      await db('INSERT INTO sessions (token,account,expires) VALUES (?,?,?)',[t,id,expires],'run')
+    },
     session:t=>db('SELECT account, expires FROM sessions WHERE token=?',[t],'first'),
-    dropSession:t=>db('DELETE FROM sessions WHERE token=?',[t],'run')
+    dropSession:t=>db('DELETE FROM sessions WHERE token=?',[t],'run'),
+    // Every session of an account except keep (a token hash, or '' for all).
+    dropSessions:(account,keep)=>db('DELETE FROM sessions WHERE account=? AND token<>?',[account,keep],'run')
   }
 }
 export const sqliteDb=database=>async(sql,params,mode)=>{
@@ -127,6 +153,10 @@ export const d1Db=d1=>async(sql,params,mode)=>{
 }
 
 class Refused extends Error {constructor(message,status=400){super(message);this.status=status}}
+// Rate limit per key (usually per IP address, see handleApi's ip option).
+async function limit(st,key,max,ms,now) {
+  if(!await st.hit(key,max,ms,now)) throw new Refused('Too many tries. Wait a few minutes and try again.',429)
+}
 
 // Read, change and write the shared state; retry if someone else wrote in between.
 async function apply(st,change) {
@@ -154,10 +184,14 @@ export async function reviewState(st) {
   const row=await st.state()
   return row?JSON.parse(row.body):initial()
 }
-export const closeAccount=(st,id,now=Date.now())=>apply(st,s=>{
-  if(!s.users[id]) throw new Refused('No such person.')
-  close(s,id,'operator',now)
-})
+// Also signs the person out everywhere.
+export async function closeAccount(st,id,now=Date.now()) {
+  await apply(st,s=>{
+    if(!s.users[id]) throw new Refused('No such person.')
+    close(s,id,'operator',now)
+  })
+  await st.dropSessions(id,'')
+}
 
 const taken=()=>new Refused('This username is taken.')
 function username(q) {
@@ -172,20 +206,38 @@ async function hashPassword(q,iterations) {
   return {salt,hash:await derive(password,salt,iterations),iterations}
 }
 // Sign-up with a password. With email codes on, this goes through sendCode instead.
-async function signUp(st,q,now,iterations,emailLogin) {
+async function signUp(st,q,now,iterations,emailLogin,ip) {
   if(emailLogin) throw new Refused('Confirm your email first.')
-  const name=username(q), secret=await hashPassword(q,iterations), id=random(16)
+  const name=username(q)
+  await limit(st,'signup:'+ip,20,3600000,now)
+  const secret=await hashPassword(q,iterations), id=random(16)
   if(await st.addAccount({username:name,id,created:now,...secret})!==1) throw taken()
   return id
 }
-// A new password needs the current one, or a sign-in in the last 15 minutes (for example
-// with an email code after "Forgot password?").
-async function newPassword(st,q,id,signedInAt,now,iterations) {
+// Password checks count tries per typed name (username or email): 10, then 15 minutes' wait.
+// The try is counted before the slow hash, so parallel guesses cannot slip past. Counting per
+// name, not per account, keeps unknown names identical and never shows that a username and an
+// email belong together; an account so gets 10 tries per name it has.
+async function passwordMatches(st,a,name,password,now,iterations) {
+  if(!await st.hit('password:'+name,10,15*minute,now)) throw new Refused('Too many wrong passwords. Try again in 15 minutes.',429)
+  if(!a?.hash) { await derive(password,'none',iterations); return false }
+  if(!same(await derive(password,a.salt,a.iterations),a.hash)) return false
+  await st.clearLimit('password:'+name)
+  return true
+}
+// Changing a password or an email needs the current password, or a sign-in in the last 15 minutes
+// (for example with an email code after "Forgot password?").
+async function recentSignIn(st,q,a,signedInAt,now,iterations,what) {
+  if(now-signedInAt<15*minute) return
+  if(!a.hash) throw new Refused(`Sign in again, then ${what} within 15 minutes.`)
+  if(!await passwordMatches(st,a,a.username,String(q.current||''),now,iterations)) throw new Refused('Your current password is wrong.')
+}
+// A new password also signs out every other device (keep: this session's token hash).
+async function newPassword(st,q,id,signedInAt,now,iterations,keep) {
   const a=await st.accountById(id)
-  const fresh=now-signedInAt<15*minute
-  if(!fresh && !(a.hash && same(await derive(String(q.current||''),a.salt,a.iterations),a.hash)))
-    throw new Refused(a.hash?'Your current password is wrong.':'Sign in again, then set a password within 15 minutes.')
+  await recentSignIn(st,q,a,signedInAt,now,iterations,'set a password')
   await st.setPassword(id,await hashPassword(q,iterations))
+  await st.dropSessions(id,keep)
 }
 function emailAddress(q) {
   const email=String(q.email||'').trim().toLowerCase()
@@ -193,20 +245,13 @@ function emailAddress(q) {
   return email
 }
 
-// Username or email plus password.
-async function signIn(st,q,now) {
-  const name=String(q.username||'').trim().toLowerCase()
+// Username or email plus password. Unknown names, accounts without a password and wrong
+// passwords get the same answer after the same work, so nobody learns who has an account.
+async function signIn(st,q,now,iterations,ip) {
+  const name=String(q.username||'').trim().toLowerCase().slice(0,254)
+  await limit(st,'login:'+ip,30,15*minute,now)
   const a=name.includes('@') ? await st.accountByEmail(name) : await st.account(name)
-  const wrong=new Refused('Wrong username or password.')
-  if(!a) { await derive(String(q.password||''),'none',1000); throw wrong }
-  if(!a.hash) throw new Refused('This account has no password. Sign in with a passkey, Google or an email code.')
-  if(a.locked_until>now) throw new Refused('Too many wrong passwords. Try again in 15 minutes.')
-  if(!same(await derive(String(q.password||''),a.salt,a.iterations),a.hash)) {
-    const n=a.failures+1
-    await st.failures(a.username,n>=10?0:n,n>=10?now+15*minute:0)
-    throw wrong
-  }
-  if(a.failures) await st.failures(a.username,0,0)
+  if(!await passwordMatches(st,a,name,String(q.password||''),now,iterations)) throw new Refused('Wrong username or password.')
   return a.id
 }
 
@@ -215,10 +260,53 @@ async function signIn(st,q,now) {
 // like a password the person picks. ES256 covers Apple, Google and most keys; RS256 Windows Hello.
 const algorithms={'-7':{name:'ECDSA',namedCurve:'P-256',hash:'SHA-256'},'-257':{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'}}
 const passkeyFailed=()=>new Refused('Passkey check failed. Try again.')
-async function publicKey(key,alg) {
+async function publicKey(key,alg,extractable=false) {
   if(!algorithms[alg]) throw new Refused('This passkey type is not supported.')
-  try { return await crypto.subtle.importKey('spki',bytes(key),algorithms[alg],false,['verify']) }
+  try { return await crypto.subtle.importKey('spki',bytes(key),algorithms[alg],extractable,['verify']) }
   catch { throw passkeyFailed() }
+}
+// Just enough CBOR for a COSE key: numbers, byte and text strings (as bytes), maps. Returns [value, next index].
+function cbor(b,i) {
+  if(i>=b.length) throw passkeyFailed()
+  const major=b[i]>>5, info=b[i++]&31
+  let n=info
+  if(info===24) n=b[i++]
+  else if(info===25) { n=b[i]<<8|b[i+1]; i+=2 }
+  else if(info===26) { n=(b[i]<<24>>>0)+(b[i+1]<<16|b[i+2]<<8|b[i+3]); i+=4 }
+  else if(info>23) throw passkeyFailed()
+  if(i>b.length) throw passkeyFailed()
+  if(major===0) return [n,i]
+  if(major===1) return [-1-n,i]
+  if(major===2 || major===3) {
+    if(i+n>b.length) throw passkeyFailed()
+    return [b.subarray(i,i+n),i+n]
+  }
+  if(major!==5) throw passkeyFailed()
+  const map=new Map()
+  for(let k=0,key,value;k<n;k++) {
+    [key,i]=cbor(b,i);
+    [value,i]=cbor(b,i)
+    map.set(key,value)
+  }
+  return [map,i]
+}
+// The key the browser reported (SPKI) must be the one in the signed authenticator data (COSE),
+// and RSA keys need at least 2048 bits.
+async function sameKey(cose,key,alg) {
+  const jwk=await crypto.subtle.exportKey('jwk',await publicKey(key,alg,true))
+  const m=cbor(cose,0)[0]
+  if(!(m instanceof Map)) throw passkeyFailed()
+  const field=k=>{
+    let v=m.get(k)
+    if(!(v instanceof Uint8Array)) throw passkeyFailed()
+    while(alg!==-7 && v.length>1 && v[0]===0) v=v.subarray(1)
+    return v
+  }
+  if(m.get(3)!==alg) throw passkeyFailed()
+  if(alg===-7 ? m.get(1)===2 && m.get(-1)===1 && b64(field(-2))===jwk.x && b64(field(-3))===jwk.y :
+    m.get(1)===3 && b64(field(-1))===jwk.n && b64(field(-2))===jwk.e && (field(-1).length>256 || field(-1).length===256 && field(-1)[0]>=0x80))
+    return
+  throw passkeyFailed()
 }
 // Authenticators sign ES256 in DER; WebCrypto wants r and s as two 32-byte numbers.
 function rawSignature(der) {
@@ -235,25 +323,29 @@ function rawSignature(der) {
   }
   return out
 }
-async function passkeyOptions(st,q,origin,now,signedIn,emailLogin) {
+async function passkeyOptions(st,q,origin,now,signedIn,emailLogin,ip) {
   const challenge=b64(crypto.getRandomValues(new Uint8Array(32))), rpId=new URL(origin).hostname
   const expires=now+5*minute
   if(q.mode==='get') {
     await st.addChallenge({challenge,type:'webauthn.get',account:null,username:null,expires},now)
     return {challenge,rpId}
   }
-  let account=signedIn, name=null
-  if(signedIn) name=(await st.accountById(signedIn))?.username
-  else {
+  let account=signedIn, name=null, excludeCredentials
+  if(signedIn) {
+    name=(await st.accountById(signedIn))?.username
+    // The browser then refuses to make a second passkey for this account on the same device.
+    excludeCredentials=(await st.passkeysOf(signedIn)).map(k=>k.id)
+  } else {
     // With email sign-in on, a new account starts with a confirmed email (sendCode).
     if(emailLogin) throw new Refused('Confirm your email first.')
     name=username(q)
+    await limit(st,'signup:'+ip,20,3600000,now)
     if(await st.account(name)) throw taken()
     account=random(16)
   }
   if(!name) throw new Refused('Please sign in.',401)
   await st.addChallenge({challenge,type:'webauthn.create',account,username:signedIn?null:name,expires},now)
-  return {challenge,rpId,userId:account,name}
+  return {challenge,rpId,userId:account,name,...excludeCredentials&&{excludeCredentials}}
 }
 // Common checks: the browser's signed client data names our page and a fresh challenge.
 async function ceremony(st,q,type,origin,now) {
@@ -280,7 +372,7 @@ async function passkeyCreate(st,q,origin,now,signedIn) {
   const alg=Number(q.alg), key=String(q.publicKey||'')
   // Shown in the profile so people can tell their passkeys apart, e.g. "iPhone · Safari".
   const name=String(q.name||'').replace(/[^\p{L}\p{N} ·._-]/gu,'').trim().slice(0,40)||null
-  await publicKey(key,alg)
+  await sameKey(auth.subarray(55+length),key,alg)
   const account=challenge.account
   if(challenge.username) {
     if(await st.addAccount({username:challenge.username,id:account,created:now})!==1) throw taken()
@@ -307,49 +399,62 @@ async function passkeyLogin(st,q,origin,now) {
 }
 
 // Email codes: confirm a new address, sign in on a new phone, or add an email to an account.
-// The answer is the same whether or not the address has an account.
-async function sendCode(st,q,now,mail,signedIn,iterations) {
+// The answer is the same whether or not the address has an account:
+// - everything the request could get wrong (address, username, password) is checked first;
+// - the limits (one a minute, 5 an hour) count per address and IP, for every request, so they
+//   answer alike and someone else's requests never block the owner's own;
+// - an address with nothing to confirm (no account, or someone else's when signed in) gets no
+//   mail and its stored code, if any, stays untouched;
+// - the mail goes out in the background, so a slow or failing mail service shows nothing.
+// Changing an email that is already set needs a recent sign-in or the current password.
+async function sendCode(st,q,now,mail,signedIn,signedInAt,iterations,ip,background) {
   if(!mail) throw new Refused('Email sign-in is not available yet.')
   const email=emailAddress(q)
-  const owner=await st.accountByEmail(email)
-  let purpose='none', account=null, name=null, password=null
+  const name=!signedIn && q.username!==undefined ? username(q) : null
+  await limit(st,'mail:'+ip,20,3600000,now)
+  if(name && await st.account(name)) throw taken()
+  const password=name && q.password!==undefined ? JSON.stringify(await hashPassword(q,iterations)) : null
   if(signedIn) {
-    if(owner) throw new Refused(owner.id===signedIn?'This is already your email.':'This email belongs to another account.')
-    purpose='add'; account=signedIn
-  } else if(owner) {
-    purpose='login'; account=owner.id
-  } else if(q.username!==undefined) {
-    name=username(q)
-    if(q.password!==undefined) password=JSON.stringify(await hashPassword(q,iterations))
-    if(await st.account(name)) throw taken()
-    purpose='signup'; account=random(16)
+    const a=await st.accountById(signedIn)
+    if(a.email===email) throw new Refused('This is already your email.')
+    if(a.email) await recentSignIn(st,q,a,signedInAt,now,iterations,'change your email')
   }
+  if(!await st.hit('sent:'+email+' '+ip,1,minute,now)) throw new Refused('A code is on its way. Wait a minute before asking for another.')
+  await limit(st,'code:'+email+' '+ip,5,3600000,now)
+  const owner=await st.accountByEmail(email)
+  const [purpose,account]=signedIn ? (owner?[]:['add',signedIn]) : owner ? ['login',owner.id] : name ? ['signup',random(16)] : []
+  if(!purpose) return {sent:true}
   const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0')
-  if(!await st.putCode({email,hash:await sha(email+':'+code),purpose,account,username:name,password,expires:now+10*minute},now))
-    throw new Refused('A code is on its way. Wait a minute before asking for another.')
-  const text=purpose==='none'
-    ?'Someone asked to sign in to Same Table with this address, but no account uses it. Open the app to create one.'
-    :`Your Same Table code is ${code}. It works for 10 minutes.\n\nIf you didn’t ask for it, ignore this email.`
-  try { await mail(email,purpose==='login'||purpose==='none'?'Your Same Table sign-in code':'Confirm your email for Same Table',text) }
-  catch(error) { await st.dropCode(email); throw error }
+  await st.putCode({email,hash:await sha(email+':'+code),purpose,account,username:name,password,expires:now+10*minute},now)
+  background(mail(email,purpose==='login'?'Your Same Table sign-in code':'Confirm your email for Same Table',
+    `Your Same Table code is ${code}. It works for 10 minutes.\n\nIf you didn’t ask for it, ignore this email.`)
+    .catch(error=>console.error('Email code not sent:',error.message)))
   return {sent:true}
 }
-async function checkCode(st,q,now,signedIn) {
+// A guess first uses up one of the code's 5 tries, in one statement, so parallel guesses
+// cannot get more than 5 compares; the fifth miss ends the code. Codes come from many places
+// (see sendCode), so guesses are also limited per IP.
+async function checkCode(st,q,now,signedIn,mail,ip,background) {
   const email=emailAddress(q)
-  const row=await st.code(email)
   const wrong=new Refused('Wrong or expired code.')
-  if(!row || row.expires<=now || row.purpose==='none') throw wrong
+  await limit(st,'verify:'+ip,30,3600000,now)
+  const row=await st.tryCode(email,now)
+  if(!row) throw wrong
   const hash=await sha(email+':'+String(q.code||'').trim())
   if(!same(hash,row.hash)) {
-    if(row.tries>=4) await st.dropCode(email)
-    else await st.codeMiss(email)
+    if(row.tries>=5) await st.takeCode(email,row.hash)
     throw wrong
   }
   if(await st.takeCode(email,hash)!==1) throw wrong
   if(row.purpose==='login') return row.account
   if(row.purpose==='add') {
     if(row.account!==signedIn) throw wrong
+    const a=await st.accountById(signedIn)
     if(await st.setEmail(signedIn,email)!==1) throw new Refused('This email belongs to another account.')
+    // The old address hears about the change, in case it was not its owner.
+    if(a.email && mail) background(mail(a.email,'Your Same Table email was changed',
+      `The email of your Same Table account ${a.username} is now ${email}.\n\nIf you didn’t do this, sign in with your password or a passkey and change it back.`)
+      .catch(error=>console.error('Email change notice not sent:',error.message)))
     return signedIn
   }
   if(await st.addAccount({username:row.username,id:row.account,created:now,email,...(row.password?JSON.parse(row.password):{})})!==1)
@@ -374,10 +479,12 @@ async function removePasskey(st,q,id,emailLogin) {
 // google = {id, secret} from the Google Cloud OAuth client; redirect URI <origin>/api/google.
 // GET /api/google without a code starts; Google sends the person back with ?code&state.
 // Returns {location, state} (state: value for the short-lived "google" cookie, '' clears it)
-// and, after a successful sign-in, a new session token.
-export async function googleRoute(st,url,stateCookie,{origin,google,now=Date.now(),get=fetch}) {
-  const home=message=>({location:message?'/?error='+encodeURIComponent(message):'/',state:''})
-  if(!google) return home('Google sign-in is not available yet.')
+// and, after a successful sign-in, a new session token. The session cookie (SameSite=Strict) is
+// only sent with the start, so its hash rides along in the state cookie and that session ends
+// once the new one exists. Errors go back as a short code the app turns into a sentence.
+export async function googleRoute(st,url,stateCookie,{origin,google,now=Date.now(),get=fetch,session:previous}) {
+  const home=code=>({location:code?'/?error=google-'+code:'/',state:''})
+  if(!google) return home('unavailable')
   const redirect=origin+'/api/google'
   if(!url.searchParams.has('code') && !url.searchParams.has('error')) {
     const state=random(16), verifier=b64(crypto.getRandomValues(new Uint8Array(32)))
@@ -385,11 +492,11 @@ export async function googleRoute(st,url,stateCookie,{origin,google,now=Date.now
     for(const [k,v] of Object.entries({client_id:google.id,redirect_uri:redirect,response_type:'code',scope:'openid email',
       state,code_challenge:b64(await crypto.subtle.digest('SHA-256',enc.encode(verifier))),code_challenge_method:'S256',prompt:'select_account'}))
       auth.searchParams.set(k,v)
-    return {location:auth.href,state:state+'.'+verifier}
+    return {location:auth.href,state:state+'.'+verifier+(previous?'.'+await sha(previous):'')}
   }
-  const [saved,verifier]=String(stateCookie||'').split('.')
-  if(url.searchParams.get('error')) return home('Google sign-in was cancelled.')
-  if(!saved || !verifier || !same(String(url.searchParams.get('state')),saved)) return home('Google sign-in expired. Try again.')
+  const [saved,verifier,old]=String(stateCookie||'').split('.')
+  if(url.searchParams.get('error')) return home('cancelled')
+  if(!saved || !verifier || !same(String(url.searchParams.get('state')),saved)) return home('expired')
   let claims
   try {
     const answer=await get('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
@@ -400,7 +507,7 @@ export async function googleRoute(st,url,stateCookie,{origin,google,now=Date.now
     claims=answer.ok && JSON.parse(new TextDecoder().decode(bytes(token.id_token.split('.')[1])))
   } catch { claims=null }
   if(!claims || claims.aud!==google.id || !['https://accounts.google.com','accounts.google.com'].includes(claims.iss) ||
-    !(claims.exp*1000>now) || !claims.sub) return home('Google sign-in failed. Try again.')
+    !(claims.exp*1000>now) || !claims.sub) return home('failed')
   const sub=String(claims.sub), email=claims.email_verified===true && claims.email ? String(claims.email).toLowerCase() : null
   let account=(await st.accountByGoogle(sub))?.id
   // A confirmed email that already has an account: link Google to it.
@@ -415,10 +522,11 @@ export async function googleRoute(st,url,stateCookie,{origin,google,now=Date.now
     let made=false
     for(let i=0;i<6 && !made;i++)
       made=await st.addAccount({username:i?base+'-'+random(2):base,id:account,created:now,email,google:sub})===1
-    if(!made) return home('Google sign-in failed. Try again.')
+    if(!made) return home('failed')
   }
+  if(old) await st.dropSession(old)
   const session=random(32)
-  await st.addSession(await sha(session),account,now+sessionDays*day)
+  await st.addSession(await sha(session),account,now+sessionDays*day,now)
   return {...home(''),session}
 }
 
@@ -429,13 +537,19 @@ async function localMap(st,loc,now){
   if(!loc)return area
   for(const {tile,fetched,data} of await st.tiles(tilesFor(loc))){
     area.tiles[tile]=fetched
-    for(const p of JSON.parse(data))area.venues.set(venueId(p),p)
+    for(const p of JSON.parse(data)){
+      let id
+      try{id=venueId(p)}catch{continue}
+      area.venues.set(id,p)
+    }
   }
   return area
 }
+// Searches are shared through the database, so they hold across Worker instances.
+const gate=st=>({take:(key,ms,now)=>st.hit(key,1,ms,now),held:(key,now)=>st.held(key,now),free:key=>st.free(key)})
 async function refresh(st,area,now,get,background){
   const save=found=>Promise.all(found.map(row=>st.saveTile(row,now)))
-  const job=fetchMissing(area,area.loc,get,now,undefined,save)
+  const job=fetchMissing(area,area.loc,get,now,undefined,save,undefined,gate(st))
   // A slower, fuller Overpass answer may arrive after the reply: keep that save alive.
   background(job.then(found=>found.rest).catch(()=>{}))
   await save(await job)
@@ -455,7 +569,7 @@ async function loadFirst(st,area,now,get,background,wait){
 // '' to clear the cookie, or undefined to leave it. background(promise) keeps work alive.
 // origin: this page's origin, for passkeys. mail(to,subject,text): sends email; null turns email codes off.
 // google: {id, secret} or null; only tells the app whether to show "Continue with Google".
-export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',get=fetch,wait=9000,origin,mail=null,google=null}={}) {
+export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',get=fetch,wait=9000,origin,mail=null,google=null,ip=''}={}) {
   try {
     const q=JSON.parse(text)
     if(!q || typeof q!=='object' || typeof q.action!=='string') throw new Refused('Invalid request.')
@@ -470,42 +584,47 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
       const from=Number.isSafeInteger(q.from) && Math.abs(q.from-now)<49*3600000?q.from:now
       const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=day?q.to:from+3600000
       const minutes=walks.includes(q.walk)?q.walk:10
+      if(!inVienna(loc)) return {status:200,body:{mapStatus:'outside',nearby:[],error:'Places are only available in Vienna.'}}
+      // Anyone may search, so each address gets a limited number of searches a minute.
+      if(!await st.hit('nearby:'+ip,30,minute,now)) throw new Refused('Too many searches. Try again in a minute.',429)
       let area=await localMap(st,loc,now)
-      let status=live?mapStatus(area,loc,now):'unavailable'
+      let status=live?await mapStatus(area,loc,now,gate(st)):'unavailable'
       if(status==='loading' && await loadFirst(st,area,now,get,background,wait)) {
         area=await localMap(st,loc,now)
-        status=mapStatus(area,loc,now)
+        status=await mapStatus(area,loc,now,gate(st))
       }
       return {status:200,body:{mapStatus:status,nearby:nearbyVenues(area.venues,loc,minutes,from,to)}}
     }
     let session
-    const row=token && (await st.session(await sha(token)))
+    const hashed=token ? await sha(token) : ''
+    const row=hashed && (await st.session(hashed))
     let id=row && row.expires>now ? row.account : null
     const signedInAt=row ? row.expires-sessionDays*day : 0
     const signedOut={me:null,signedOut:true,emailLogin:!!mail,googleLogin:!!google}
-    if(q.action==='passkey-options') return {status:200,body:await passkeyOptions(st,q,origin,now,id,!!mail)}
-    if(q.action==='email-code') return {status:200,body:await sendCode(st,q,now,mail,id,iterations)}
+    if(q.action==='passkey-options' || q.action==='passkey-create') await limit(st,'passkey:'+ip,60,10*minute,now)
+    if(q.action==='passkey-options') return {status:200,body:await passkeyOptions(st,q,origin,now,id,!!mail,ip)}
+    if(q.action==='email-code') return {status:200,body:await sendCode(st,q,now,mail,id,signedInAt,iterations,ip,background)}
     if(q.action==='account' && id) return {status:200,body:await accountInfo(st,id,!!mail)}
     if(q.action==='set-password' && id) {
-      await newPassword(st,q,id,signedInAt,now,iterations)
+      await newPassword(st,q,id,signedInAt,now,iterations,hashed)
       q.action='read'
     } else if(q.action==='passkey-remove' && id) {
       await removePasskey(st,q,id,!!mail)
       q.action='read'
     } else if(['register','login','passkey-login','passkey-create','email-verify'].includes(q.action)) {
-      const who=q.action==='register' ? await signUp(st,q,now,iterations,!!mail) :
-        q.action==='login' ? await signIn(st,q,now) :
+      const who=q.action==='register' ? await signUp(st,q,now,iterations,!!mail,ip) :
+        q.action==='login' ? await signIn(st,q,now,iterations,ip) :
         q.action==='passkey-login' ? await passkeyLogin(st,q,origin,now) :
-        q.action==='passkey-create' ? await passkeyCreate(st,q,origin,now,id) : await checkCode(st,q,now,id)
+        q.action==='passkey-create' ? await passkeyCreate(st,q,origin,now,id) : await checkCode(st,q,now,id,mail,ip,background)
       if(who!==id) {
-        if(token) await st.dropSession(await sha(token))
+        if(hashed) await st.dropSession(hashed)
         id=who
         session=random(32)
-        await st.addSession(await sha(session),id,now+sessionDays*day)
+        await st.addSession(await sha(session),id,now+sessionDays*day,now)
       }
       q.action='read'
     } else if(q.action==='logout') {
-      if(token) await st.dropSession(await sha(token))
+      if(hashed) await st.dropSession(hashed)
       return {status:200,body:signedOut,session:''}
     }
     if(!id) return q.action==='read' ? {status:200,body:signedOut} :
@@ -519,21 +638,22 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
       return update(state,id,q,now,area.venues)
     })
     if(live && body.me?.located && (!body.plan || body.plan.status==='waiting')) {
-      body.mapStatus=mapStatus(area,area.loc,now)
+      body.mapStatus=await mapStatus(area,area.loc,now,gate(st))
       if(body.mapStatus==='loading' && await loadFirst(st,area,now,get,background,wait)) {
         // Answer again with the places just found, for the same time window.
         const fresh=await apply(st,async state=>{
           area=await localMap(st,state.users[id]?.loc,now)
           return update(state,id,{action:'read',from:q.from,to:q.to},now,area.venues)
         })
-        return {status:200,body:{...fresh,mapStatus:mapStatus(area,area.loc,now)},session}
+        return {status:200,body:{...fresh,mapStatus:await mapStatus(area,area.loc,now,gate(st))},session}
       }
     }
     return {status:200,body,session}
   } catch(error) {
     if(error instanceof Refused) return {status:error.status,body:{error:error.message}}
-    if(error.constructor===Error) return {status:400,body:{error:error.message}}
+    if(error instanceof Invalid) return {status:400,body:{error:error.message}}
     if(error instanceof SyntaxError || error instanceof TypeError) return {status:400,body:{error:'Invalid request.'}}
+    // Anything else (database, network) stays on the server.
     return {status:500,body:{error:'Could not save your changes.'}}
   }
 }

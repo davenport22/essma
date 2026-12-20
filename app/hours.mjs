@@ -36,16 +36,27 @@ function schedule(text){
   return week.flatMap((list,d)=>list.map(([a,b])=>[d*1440+a,d*1440+b]))
 }
 
+// Touching or overlapping spans become one (Mo-Su 00:00-24:00 is open across midnight),
+// including the wrap from Sunday night to Monday.
+function merge(spans){
+  const out=[]
+  for(const [a,b] of [-10080,0,10080].flatMap(w=>spans.map(([a,b])=>[a+w,b+w])).sort((x,y)=>x[0]-y[0])){
+    const last=out.at(-1)
+    if(last && a<=last[1])last[1]=Math.max(last[1],b)
+    else out.push([a,b])
+  }
+  return out
+}
+
 export function windowHours(start,end){
-  const from=slot(start), until=slot(end)
+  const from=slot(start), until=slot(end)+(slot(end)<=slot(start)?10080:0)
   const cache=new Map()
   return text=>{
     if(cache.has(text))return cache.get(text)
     const spans=schedule(text)
     let result='unknown'
-    if(spans && until>from && Math.abs(until-from-(end-start)/60000)<1){
-      result=spans.some(([a,b])=>a<=from && b>=until ||
-        a<=from+10080 && b>=until+10080)?'open':'closed'
+    if(spans && end>start && Math.abs(until-from-(end-start)/60000)<1){
+      result=merge(spans).some(([a,b])=>a<=from && b>=until)?'open':'closed'
     }else if(text==='24/7')result='open'
     cache.set(text,result)
     return result
