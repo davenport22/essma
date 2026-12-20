@@ -310,7 +310,7 @@ const danger='data-tone="danger"'
 async function deleteAccount(){
  const a=(await call({action:'account'}).catch(()=>({}))).account
  modal('Delete your account',`<form class="stack" id="deleteForm"><p><b>This cannot be undone.</b> Your account, profile, location, passkeys and other sign-in methods are deleted right away.</p>
- <p>Seats you joined open again for their host. Your own open seats and searches are cancelled, and anyone matched with you goes back to searching.</p>
+ <p>Seats you joined open again for their host. Your own open seats and searches are cancelled, and anyone paired with you goes back to searching.</p>
  <p>Meals you shared stay in the other person’s history as “Deleted account”. Feedback you wrote about someone stays, without your name.</p>
  ${a?.password?'<label>Current password<input name="current" type="password" maxlength="200" autocomplete="current-password"></label><small>Not needed if you signed in during the last 15 minutes.</small>':
   '<small>Signed in more than 15 minutes ago? Sign out and in again first.</small>'}
@@ -754,10 +754,8 @@ function showMe(){
 function endedCard(){
  const e=state.ended
  if(!e)return ''
- return `<div class="panel narrow stack ended"><h2>${icon('time')} ${e.place?'Your seat has closed':'No match this time'}</h2>
- <p>${e.place?`<b>${escapeText(e.place.name)}</b> · `:''}${pastWhen(e)}</p>
- <p>It was a quiet time nearby. Try another time, or a longer walk to reach more people.</p>
- <button class="primary" data-action="dismiss" data-id="${e.id}">Find another time</button></div>`
+ // One small line until dismissed: what ended, nothing more.
+ return `<p class="notice ended"><span>${e.place?`Nobody joined your table at <b>${escapeText(e.place.name)}</b>`:'Nobody was free nearby'} · ${pastWhen(e)}</span><button class="link close" aria-label="Dismiss" data-action="dismiss" data-id="${e.id}">✕</button></p>`
 }
 function feedback(){
  const p=state.past
@@ -790,7 +788,7 @@ const clicks={
  cancel:el=>{if(confirm('Cancel this plan?'))act('cancel',el.dataset.id)},
  remove:el=>{if(confirm('Remove your guest? The seat opens again.'))act('remove',el.dataset.id)},
  'show-me':()=>showMe(),message:el=>act('message',el.dataset.id,{code:Number(el.dataset.code)}),
- dismiss:el=>{page='home';act('dismiss',el.dataset.id)},
+ dismiss:el=>act('dismiss',el.dataset.id),
  feedback:el=>act('feedback',el.dataset.id,{code:Number(el.dataset.code),note:$('#note').value}),
  feature:el=>chooseFeature(Number(el.dataset.k),Number(el.dataset.j)),facial:el=>chooseFacial(Number(el.dataset.j)),
  'save-avatar':()=>saveAvatar()
