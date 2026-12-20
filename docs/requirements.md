@@ -67,3 +67,9 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 - Group meals (more than two people)
 - Posting further ahead than tomorrow
 - SMS notifications
+
+## Backlog (owner, 2026-12-20; not now)
+- Show people who are searching nearby (e.g. "2 people are looking for company 19:00–20:00 near you"), without revealing who or where they are (R33).
+- Tell people that someone is looking for a table at their time, so they can open one. Needs background notifications (planned on the owner's VPS, R35).
+- Sign in with Apple (the owner has the Apple Developer Program).
+- Passwordless only: drop password sign-up once email codes work (needs a domain).
