@@ -1,4 +1,20 @@
 
+// Browser errors go to the server log (README: Errors): one report per distinct message, at most 5 per page load,
+// file name and page path only (no query). The reporter never throws and never reports its own failures.
+const reported=new Set()
+function reportError(message,file,line,col,stack){
+ try {
+  message=String(message||'Unknown error').slice(0,300)
+  if(globalThis.STATIC_SITE || reported.has(message) || reported.size>=5)return
+  reported.add(message)
+  const at=file?[file,line,col]:String(stack||'').match(/([^\s()]+\.js[^\s():]*):(\d+):(\d+)/)?.slice(1)
+  const where=at?`${String(at[0]).split(/[?#]/)[0].split('/').pop()}:${at[1]|0}:${at[2]|0}`:''
+  fetch('/api',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'client-error',message,where,
+   page:String(globalThis.location?.pathname||''),agent:String(globalThis.navigator?.userAgent||'').slice(0,120)})}).catch(()=>{})
+ } catch {}
+}
+globalThis.addEventListener?.('error',e=>reportError(e.message,e.filename,e.lineno,e.colno,e.error?.stack))
+globalThis.addEventListener?.('unhandledrejection',e=>reportError(e.reason?.message??e.reason,'',0,0,e.reason?.stack))
 let state={},lastPoll=0,lastChange=0,page='home',pending=false
 const timeZone='Europe/Vienna'
 const date=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone})
@@ -643,7 +659,7 @@ function planView(x){
   content=!x.options.length?'<p>No suitable café remains. Skip to find another plan.</p>':x.accepted||!x.ready?'<p>Waiting for your guest to reply.</p>':`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
   content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button data-action="skip" data-id="${x.id}">No, next one</button>`
  }
- if(x.status==='open')content='<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
+ if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
  if(x.status==='waiting')content=`<p>We’re looking for one person who is free at this time within ${state.me.walk} min of you. As soon as we find someone, ${x.wantsPick?'you pick one of 3 cafés near you both':'we pick a café near you both'}, and you both say yes.</p>
  <small>The search ends at ${clock(Math.max(x.start-900000,x.end-3600000))} if nobody is found. You can leave this screen; we keep looking.</small>
  <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Pick a café now instead</button></div>`

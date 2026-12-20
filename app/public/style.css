@@ -5,6 +5,8 @@ header,main,footer{width:min(1050px,92%);margin:auto}
 header,footer,.row,nav,.person{display:flex;align-items:center;gap:12px}
 header,footer,.row{justify-content:space-between}
 header{padding:21px 0;border-bottom:1px solid var(--line)}
+header small a,a.brand{color:inherit}
+a.brand{text-decoration:none}
 .brand{font-size:24px;letter-spacing:-1.3px;font-weight:850;display:flex;align-items:center;gap:9px}
 
 button,input,select{min-width:0;font:inherit;color:inherit;padding:12px 15px;border-radius:14px;border:1px solid var(--line);background:white}

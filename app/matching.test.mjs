@@ -192,3 +192,45 @@ test('Stale locations of everyone are cleared, not only the visitor\'s',()=>{
   assert.equal(s.users.A.locatedAt,undefined)
   assert.ok(s.users.B.loc)
 })
+
+test('A guest who cancels a joined seat gives it back to the host; matched plans still cancel',()=>{
+  const {s,run,here}=setup()
+  const id=run('A',{...post,place:0}).plan.id
+  run('B',{action:'join',id})
+  run('B',{action:'cancel',id})
+  assert.equal(run('B').plan,null)
+  const a=run('A')
+  assert.equal(a.plan.status,'open')
+  assert.equal(a.plan.guestLeft,true)
+  assert.deepEqual(a.history.map(x=>x.status),['cancelled'])
+  assert.deepEqual(run('B').history.map(x=>[x.status,x.person.name]),[['cancelled','A']])
+  assert.equal(s.points.length,0)
+  // The guest may come back; the next guest clears the note.
+  run('C',{action:'join',id})
+  assert.equal(run('A').plan.guestLeft,false)
+  // Late: under 30 minutes before start gives the guest a point; the seat still reopens.
+  run('C',{action:'cancel',id},now+40*min)
+  assert.deepEqual(s.points.map(p=>[p.user,p.why]),[['C','late cancel']])
+  assert.equal(run('A',{action:'read'},now+40*min).plan.status,'open')
+  // After the start a seat without late joins is cancelled.
+  here('B',now+50*min)
+  run('B',{action:'join',id},now+50*min)
+  run('B',{action:'cancel',id},now+61*min)
+  assert.equal(run('A',{action:'read'},now+61*min).plan,null)
+  assert.equal(s.meals.find(m=>m.id===id).status,'cancelled')
+})
+test('Closing a guest account reopens the seat; cancelling a matched plan cancels it',async()=>{
+  const {s,run}=setup()
+  const id=run('A',{...post,place:0}).plan.id
+  run('B',{action:'join',id})
+  const {close}=await import('./model.mjs')
+  close(s,'B','test',now)
+  assert.equal(run('A').plan.status,'open')
+  assert.equal(run('C',{action:'join',id}).plan.status,'confirmed')
+  const m=setup()
+  m.run('A',post); m.run('B',post)
+  const plan=m.run('A').plan
+  assert.equal(plan.status,'proposal')
+  m.run('B',{action:'cancel',id:plan.id})
+  assert.equal(m.s.meals.find(x=>x.id===plan.id).status,'cancelled')
+})

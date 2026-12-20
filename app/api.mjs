@@ -570,9 +570,21 @@ async function loadFirst(st,area,now,get,background,wait){
 // origin: this page's origin, for passkeys. mail(to,subject,text): sends email; null turns email codes off.
 // google: {id, secret} or null; only tells the app whether to show "Continue with Google".
 export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',get=fetch,wait=9000,origin,mail=null,google=null,ip=''}={}) {
+  let action
   try {
     const q=JSON.parse(text)
     if(!q || typeof q!=='object' || typeof q.action!=='string') throw new Refused('Invalid request.')
+    action=q.action.slice(0,40)
+    if(q.action==='client-error') {
+      // A browser error, signed in or out: one sanitised log line (README: Errors), nothing stored.
+      // Over 20 an hour per address the answer stays the same, but nothing is logged.
+      if(await st.hit('error:'+ip,20,3600000,now)) {
+        const clean=(v,max)=>(typeof v==='string'?v:'').split(/[?#]/)[0].slice(0,max)
+        console.error('Client error',JSON.stringify({message:clean(q.message,300),where:clean(q.where,120).split('/').pop(),
+          page:clean(q.page,120),agent:clean(q.agent,120)}))
+      }
+      return {status:200,body:{ok:true}}
+    }
     if(q.action==='review' || q.action==='review-close') {
       // Only with the operator key (REVIEW_KEY, at least 24 characters).
       if(!reviewKey || reviewKey.length<24 || !same(String(q.key||''),reviewKey)) throw new Refused('Wrong review key.',403)
@@ -653,7 +665,8 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     if(error instanceof Refused) return {status:error.status,body:{error:error.message}}
     if(error instanceof Invalid) return {status:400,body:{error:error.message}}
     if(error instanceof SyntaxError || error instanceof TypeError) return {status:400,body:{error:'Invalid request.'}}
-    // Anything else (database, network) stays on the server.
+    // Anything else (database, network) stays on the server: logged with the action name, never the request.
+    console.error('API error',action,error?.stack||error)
     return {status:500,body:{error:'Could not save your changes.'}}
   }
 }

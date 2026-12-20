@@ -131,6 +131,15 @@ Set the key as `REVIEW_KEY` (at least 24 random characters): on Cloudflare under
 project → Settings → Variables and secrets (type Secret), locally as an environment variable.
 Without a key the review is switched off. `node app/review.mjs` does the same for the local database.
 
+## Errors
+
+When something breaks in a browser, the app sends a short report: the error message, the file and line,
+the page path (never its query) and the browser name; at most 5 different errors per page load, and the
+server logs at most 20 an hour per address. When the API itself fails it logs the action name and the error,
+never what was sent. Online, both appear in Cloudflare's real-time logs:
+`wrangler pages deployment tail --project-name same-table --environment production`. Locally they print in
+the server terminal. Nothing is stored.
+
 ## Location, offline and updates
 
 - **GPS:** the app needs the real location. Until someone shares it, the home screen only asks
@@ -160,6 +169,10 @@ screen with "Find each other" help (description of the other avatar, show your a
 full size, map link, six quick messages), hidden points for late cancels, no-shows
 and removals, five points in 30 days close the account, blocking, private feedback,
 install guide on first start, reminder banner and notifications while the page is open.
+
+When a guest cancels a seat they joined (or their account closes), the seat opens again for
+others and the host sees "Your guest cancelled. Your seat is open again."; once the meal has
+started, a seat without late join is cancelled instead. Matched plans still cancel for both.
 
 Not yet: email codes in production (they need a domain), Google login in production (needs
 the OAuth client), Apple login (R1), Web Push in the background (R35), email (R37),

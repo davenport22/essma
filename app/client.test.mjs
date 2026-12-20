@@ -10,18 +10,19 @@ const pub=new URL('./public/',import.meta.url)
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 // ui.js + app.js on a small DOM stub. Every selector gets a node; nothing is ever focused.
 function client({search='',fetch=async()=>({ok:true,json:async()=>({me:null,signedOut:true})}),alert=assert.fail,now}={}){
- const nodes=new Map(),listeners={}
+ const nodes=new Map(),listeners={},events={}
  const querySelector=key=>{
   if(key.includes(':focus'))return null
   if(!nodes.has(key))nodes.set(key,{setAttribute(){},showModal(){},close(){},focus(){},querySelector,isConnected:true})
   return nodes.get(key)
  }
- const ctx={document:{querySelector,addEventListener:(type,f)=>{listeners[type]=f}},setInterval(){},setTimeout(){},clearTimeout(){},alert,fetch,URLSearchParams,
+ const ctx={document:{querySelector,addEventListener:(type,f)=>{listeners[type]=f}},addEventListener:(type,f)=>{events[type]=f},
+  setInterval(){},setTimeout(){},clearTimeout(){},alert,fetch,URLSearchParams,
   FormData:function(form){return Object.entries(form.fields)},
   location:{search,hostname:'same-table.test',protocol:'https:'},history:{replaceState(){}}}
  if(now)ctx.Date=class extends Date{static now(){return now()}}
  for(const f of ['ui.js','app.js'])runInNewContext(readFileSync(new URL(f,pub),'utf8'),ctx)
- return {listeners,main:querySelector('main'),querySelector,run:code=>runInNewContext(code,ctx)}
+ return {listeners,events,main:querySelector('main'),querySelector,run:code=>runInNewContext(code,ctx)}
 }
 
 test('No inline event handlers in the served pages; the CSP allows scripts from the site only',async()=>{
@@ -174,4 +175,25 @@ test('Changing an email that is set sends the current password with the code req
  assert.deepEqual(bodies.at(-1),{action:'email-code',email:'new@example.com',current:'old password 1'})
  c.run('addEmail(false,true)')
  assert.doesNotMatch(c.querySelector('section').innerHTML,/name="current"/)
+})
+
+test('Browser errors are reported once per message, at most 5 a page, without the query string',async()=>{
+ const reports=[]
+ const c=client({search:'?token=secret',fetch:async(url,{body,keepalive})=>{
+  const q=JSON.parse(body)
+  if(q.action!=='client-error')return {ok:true,json:async()=>({me:null,signedOut:true})}
+  reports.push({url,keepalive,...q})
+  throw Error('offline')
+ }})
+ await tick()
+ c.run('location.pathname="/"')
+ c.events.error({message:'boom',filename:'https://same-table.test/app.js?v=2',lineno:12,colno:7})
+ c.events.error({message:'boom',filename:'https://same-table.test/app.js',lineno:12,colno:7})
+ c.events.unhandledrejection({reason:{message:'late',stack:'Error: late\n    at go (https://same-table.test/ui.js?v=1:3:4)'}})
+ for(const m of ['a','b','c','d'])c.events.error({message:m,filename:'',lineno:0,colno:0})
+ await tick()
+ assert.deepEqual(reports.map(r=>r.message),['boom','late','a','b','c'])
+ assert.deepEqual(reports[0],{url:'/api',keepalive:true,action:'client-error',message:'boom',where:'app.js:12:7',page:'/',agent:''})
+ assert.equal(reports[1].where,'ui.js:3:4')
+ assert.ok(!JSON.stringify(reports).includes('secret'))
 })

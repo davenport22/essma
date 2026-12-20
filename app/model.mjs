@@ -98,11 +98,24 @@ function point(s,user,why,now) {
   const recent=s.points.filter(p=>p.user===user && now-p.at<30*24*60*minute)
   if(recent.length>=5) close(s,user,'points',now)
 }
+// A guest who leaves a joined seat (not a matched plan) gives it back: the host keeps the seat,
+// open for others (or cancelled once started, unless late joins are allowed). A cancelled copy
+// keeps the join in both histories.
+const seat=m=>!m.sources && m.place!=null
+function leave(s,m,now) {
+  if(!m.late && m.start<=now) return void(m.status='cancelled')
+  s.meals.push({...m,id:crypto.randomUUID(),status:'cancelled',messages:[]})
+  delete m.guest
+  m.messages=[]
+  m.status='open'
+  m.left=true
+}
 export function close(s,user,why,now=Date.now()) {
   const u=s.users[user]
   if(!u || u.closed) return
   u.closed={why,at:now}
-  for(const m of s.meals) if(active(m) && includes(m,user)) {
+  for(const m of s.meals.filter(m=>active(m) && includes(m,user))) {
+    if(seat(m) && m.guest===user) { leave(s,m,now); continue }
     m.status='cancelled'
     for(const src of s.meals.filter(x=>m.sources?.includes(x.id) && x.host!==user)) src.status='waiting'
   }
@@ -242,6 +255,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
           'This seat is unavailable.')
         m.saved=venues.get(m.place)
         m.guest=id
+        delete m.left
         m.status='confirmed'
         break
       case 'remove':
@@ -282,6 +296,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         // declining a suggestion you never said yes to does not.
         if(other(m,id) && (m.status==='confirmed' || m.yes?.includes(id)) && m.start-now<30*minute)
           point(s,id,'late cancel',now)
+        if(seat(m) && m.guest===id) { leave(s,m,now); break }
         release(m)
         m.status='cancelled'
         break
@@ -330,7 +345,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         sameGender:person.gender===me.gender},
       options:x.options?.filter(i=>available(venues,i,start,end,me,person)).map(i=>spot(i,start,end,partner)),removable:x.host===id && !x.sources && !!x.guest,
       pick:x.picker===id,wantsPick:!!x.pick,ready:!x.picker || x.picker===id || !!x.yes?.length,
-      accepted:x.yes?.includes(id),messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
+      accepted:x.yes?.includes(id),guestLeft:!!x.left && x.host===id,messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
   }
   const past=meals.findLast(x=>x.status==='done' && includes(x,id) &&
     !s.blocks.includes(pair(id,other(x,id))) && !s.feedback.some(f=>f.by===id&&f.id===x.id))
