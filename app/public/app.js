@@ -727,8 +727,7 @@ function planView(x){
   content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
  if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
- if(x.status==='waiting')content=`<p>We’re looking for one person who is free at this time within ${state.me.walk} min of you. As soon as we find someone, ${x.wantsPick?'you pick one of 3 cafés near you both':'we pick a café near you both'}, and you both say yes.</p>
- <small>The search ends at ${clock(Math.max(x.start-900000,x.end-3600000))} if nobody is found. You can leave this screen; we keep looking.</small>
+ if(x.status==='waiting')content=`<small>Searching until ${clock(Math.max(x.start-900000,x.end-3600000))}.</small>
  <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Pick a café now instead</button></div>${openTables(x)}`
  const actions=`<div class="row">${x.status==='proposal'?'':`<button data-action="cancel" data-id="${x.id}">Cancel plan</button>`}${x.removable?`<button class="link" data-action="remove" data-id="${x.id}">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
