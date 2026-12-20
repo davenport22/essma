@@ -15,7 +15,7 @@ function reportError(message,file,line,col,stack){
 }
 globalThis.addEventListener?.('error',e=>reportError(e.message,e.filename,e.lineno,e.colno,e.error?.stack))
 globalThis.addEventListener?.('unhandledrejection',e=>reportError(e.reason?.message??e.reason,'',0,0,e.reason?.stack))
-let state={},lastPoll=0,lastChange=0,page='home',pending=false
+let state={},lastPoll=0,lastChange=0,page='home',pending=false,farewell=''
 const timeZone='Europe/Vienna'
 const date=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone})
 const clock=t=>new Date(t).toLocaleTimeString('en-GB',{timeZone,hour:'2-digit',minute:'2-digit'})
@@ -103,14 +103,14 @@ async function performRequest(action='read',data={},silent=false){
    gpsMessage=''
    guestLocation=null
    lastFix=0
-   if(action==='logout')store.setItem('gps','off')
+   if(action==='logout' || action==='delete-account')store.setItem('gps','off')
   }
 
   // Jump to My table only when the plan starts or changes; a routine refresh never moves you.
   const before=state.plan?state.plan.id+state.plan.status:'',after=next.plan?next.plan.id+next.plan.status:''
   if(action!=='profile' && before!==after)page=next.plan?'plan':page==='plan'?'home':page
   notify(state,next)
-  if(!state.me && next.me)same=!!next.me.same
+  if(!state.me && next.me){same=!!next.me.same;farewell=''}
   state=next
   if(next.me && action!=='read')lastChange=Date.now()
   if(!silent)dlg.close()
@@ -164,7 +164,8 @@ function confirmation(action,x){
  const p=x.plan
  if(action==='post')return p?.status==='open'?`Table created · ${p.place.name} · ${clock(p.start)}`:p?.status==='waiting'?'Search started. We keep looking for you.':''
  return {join:'You’re in. Table set.',yes:'You said yes',cancel:'Plan cancelled',remove:'Guest removed',profile:'Profile saved',message:'Message sent',feedback:'Thanks. Only our team sees this.',block:'Blocked',
-  'passkey-create':'Passkey saved','passkey-remove':'Passkey removed','passkey-login':'Signed in',login:'Signed in',register:'Account created','email-verify':'Email confirmed','set-password':'Password saved'}[action]||''
+  'passkey-create':'Passkey saved','passkey-remove':'Passkey removed','passkey-login':'Signed in',login:'Signed in',register:'Account created','email-verify':'Email confirmed','set-password':'Password saved',
+  'delete-account':'Your account was deleted.'}[action]||''
 }
 // Passkeys: the phone's Face ID, fingerprint or screen lock instead of a password.
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
@@ -284,6 +285,38 @@ async function showAccount(){
  ${a.email?`<p>Email <b>${escapeText(a.email)}</b></p>${a.emailLogin?`<button type="button" data-action="add-email" data-change="true" data-password="${a.password}">Change email</button>`:''}`:
   a.emailLogin?'<button type="button" data-action="add-email">Add your email</button><small>To sign in on a new phone.</small>':''}`
 }
+// Download my data: everything the server holds about you, as one JSON file (README: Accounts).
+async function downloadData(button){
+ button.disabled=true
+ try{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(await call({action:'export'}),null,2)],{type:'application/json'}))
+  const link=document.createElement('a')
+  link.href=url
+  link.download=`same-table-data-${date(Date.now())}.json`
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+  toast('Your data is downloaded')
+ }catch(e){alert(e.message)}
+ finally{button.disabled=false}
+}
+const danger='data-tone="danger"'
+// Delete account: the current password, unless you signed in during the last 15 minutes.
+async function deleteAccount(){
+ const a=(await call({action:'account'}).catch(()=>({}))).account
+ modal('Delete your account',`<form class="stack" id="deleteForm"><p><b>This cannot be undone.</b> Your account, profile, location, passkeys and other sign-in methods are deleted right away.</p>
+ <p>Seats you joined open again for their host. Your own open seats and searches are cancelled, and anyone matched with you goes back to searching.</p>
+ <p>Meals you shared stay in the other person’s history as “Deleted account”. Feedback you wrote about someone stays, without your name.</p>
+ ${a?.password?'<label>Current password<input name="current" type="password" maxlength="200" autocomplete="current-password"></label><small>Not needed if you signed in during the last 15 minutes.</small>':
+  '<small>Signed in more than 15 minutes ago? Sign out and in again first.</small>'}
+ <button class="primary" ${danger}>Delete my account</button></form>`)
+ $('#deleteForm').onsubmit=async e=>{
+  e.preventDefault()
+  if(!confirm('Delete your Same Table account for good?'))return
+  if(await request('delete-account',Object.fromEntries(new FormData(e.target)))){farewell='Your account was deleted.';render()}
+ }
+}
 // R4: only meet people of my own gender. Remembered from the last seat or search.
 let same=false
 let joining=true,joinMethod='password',guestLocation=null,guestWalk=10,guestSearch=0
@@ -380,6 +413,7 @@ function signIn(){
  <div id="guestPlaces" class="stack" role="status"></div>
  </section>
  <div class="stack panel account-access">
+ ${farewell?`<p role="status" class="done">${icon('check')} ${farewell}</p>`:''}
  <p class="kicker">${joining?'Create account':'Account access'}</p>
  <h2>${joining?'Join Same Table':'Sign in'}</h2>
  <p>${joining?'Choose how you sign in. Every account has its own username.':'Continue to your Same Table account.'}</p>
@@ -441,7 +475,10 @@ function render(){
   <label>Your gender<select name="gender" required><option value="">Choose one</option>${['Woman','Man','Nonbinary'].map(g=>`<option ${g===p.gender?'selected':''}>${g}</option>`).join('')}</select></label>
   ${globalThis.STATIC_SITE?'<small>Demo changes stay in this browser.</small>':''}
   <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" data-action="install">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" data-action="sign-out">Sign out</button>'}</form>
-  ${p.name && !globalThis.STATIC_SITE?'<div class="panel narrow stack" id="account"></div>':''}`
+  ${p.name && !globalThis.STATIC_SITE?`<div class="panel narrow stack" id="account"></div>
+  <div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Same Table holds about you, or delete your account.</p>
+  <button type="button" data-action="download-data">Download my data</button>
+  <button type="button" data-action="delete-account" ${danger}>Delete account</button></div>`:''}`
   if(p.name && !globalThis.STATIC_SITE)showAccount()
   $('form').onsubmit=e=>{
    e.preventDefault()
@@ -705,6 +742,7 @@ const clicks={
  find:()=>home(),plans:()=>myTable(),profile:()=>profile(),avatar:()=>editFace(),qr:()=>showQR(),
  install:()=>installHelp(),notes:()=>allowNotes(),refresh:()=>request(),
  'add-passkey':()=>addPasskey(),'remove-passkey':el=>removePasskey(el.dataset.id),
+ 'download-data':el=>downloadData(el),'delete-account':()=>deleteAccount(),
  password:el=>setPassword(el.dataset.current==='true'),'add-email':el=>addEmail(el.dataset.change==='true',el.dataset.password==='true'),
  'find-nearby':()=>findNearby(),'guest-places':()=>guestPlaces(),
  'join-method':el=>{joinMethod=el.dataset.method;render()},'switch-form':()=>{joining=!joining;render()},

@@ -114,11 +114,68 @@ export function close(s,user,why,now=Date.now()) {
   const u=s.users[user]
   if(!u || u.closed) return
   u.closed={why,at:now}
+  endMeals(s,user,now)
+}
+// A closed or deleted person's active meals end: joined seats reopen, their own seats and plans
+// are cancelled and the partners' searches wait again. Nobody gets a point for it.
+function endMeals(s,user,now) {
   for(const m of s.meals.filter(m=>active(m) && includes(m,user))) {
     if(seat(m) && m.guest===user) { leave(s,m,now); continue }
     m.status='cancelled'
     for(const src of s.meals.filter(x=>m.sources?.includes(x.id) && x.host!==user)) src.status='waiting'
   }
+}
+
+// Shown in place of someone who deleted their account.
+export const gone='deleted'
+const deletedPerson={name:'Deleted account',job:'',topics:'',look:[0,3,1,5,false,false]}
+const inPair=(p,id)=>p.split('/').includes(id)
+// Erasure (Art. 17). Meals shared with someone stay in the partner's history with the person
+// replaced by `gone`; their feedback about others stays for review, unsigned. Idempotent.
+export function forget(s,id,now=Date.now()) {
+  s.points??=[]; s.removed??=[]; s.passes??=[]
+  endMeals(s,id,now)
+  const swap=x=>x===id?gone:x
+  s.meals=s.meals.filter(m=>{
+    if(!includes(m,id)) return true
+    const partner=other(m,id)
+    if(!partner || partner===gone) return false
+    m.host=swap(m.host); m.guest=swap(m.guest)
+    if(m.picker) m.picker=swap(m.picker)
+    if(m.yes) m.yes=m.yes.map(swap)
+    for(const t of m.messages) t.by=swap(t.by)
+    return true
+  })
+  delete s.users[id]
+  s.points=s.points.filter(p=>p.user!==id)
+  s.blocks=s.blocks.filter(p=>!inPair(p,id))
+  s.passes=s.passes.filter(p=>p.by!==id && !inPair(p.pair,id))
+  s.removed=s.removed.filter(r=>r.user!==id)
+  s.feedback=s.feedback.filter(f=>f.about!==id)
+  for(const f of s.feedback) f.by=swap(f.by)
+}
+// Access and portability (Art. 15/20): what the meal state holds about id. Other people appear
+// only by first name.
+export function exportOf(s,id,now=Date.now()) {
+  const u=s.users[id]
+  if(!u) return null
+  const when=t=>t==null?null:new Date(t).toISOString(), venues=localPlaces(s)
+  return {exportedAt:when(now),
+    profile:{name:u.name,job:u.job,topics:u.topics,gender:u.gender,sameGender:!!u.same,look:u.look,walk:reach(u),
+      closed:u.closed?{why:u.closed.why,at:when(u.closed.at)}:null},
+    location:u.loc?{lat:u.loc.lat,lon:u.loc.lon,at:when(u.locatedAt)}:null,
+    meals:s.meals.filter(m=>includes(m,id)).map(m=>{
+      const o=other(m,id)
+      return {id:m.id,role:m.host===id?'host':'guest',status:m.status,start:when(m.start),end:when(m.end),
+        place:(m.saved||venues.get(m.place))?.name??null,
+        with:o?{name:s.users[o]?s.users[o].name.split(/\s+/)[0]:deletedPerson.name}:null,
+        messages:m.messages.filter(t=>t.by===id).map(t=>({code:t.code,at:when(t.at)}))}
+    }),
+    feedbackGiven:s.feedback.filter(f=>f.by===id).map(f=>({code:f.code,note:f.note,at:when(f.at),meal:f.id})),
+    reportsAboutYou:s.feedback.filter(f=>f.about===id && f.code>0).map(f=>({code:f.code,at:when(f.at)})),
+    points:(s.points||[]).filter(p=>p.user===id).map(p=>({reason:p.why,at:when(p.at)})),
+    blocked:s.blocks.filter(p=>inPair(p,id)).length,
+    skips:(s.passes||[]).filter(p=>p.by===id).map(p=>({day:p.day}))}
 }
 
 // A suggestion starts at least 30 minutes from now (rounded up to 5 minutes), so the other
@@ -301,7 +358,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         m.status='cancelled'
         break
       case 'block': {
-        check(m && (visible(m) || mine && m.guest && ['proposal','confirmed','done'].includes(m.status)))
+        check(m && (visible(m) || mine && users[other(m,id)] && ['proposal','confirmed','done'].includes(m.status)))
         const p=pair(id,other(m,id))
         if(!s.blocks.includes(p)) s.blocks.push(p)
         if(mine && active(m)) {
@@ -315,7 +372,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         m.seen=true
         break
       case 'feedback':
-        check(mine && m.status==='done' && [0,1,2,3].includes(q.code) &&
+        check(mine && m.status==='done' && users[other(m,id)] && [0,1,2,3].includes(q.code) &&
           !s.feedback.some(f=>f.by===id&&f.id===m.id))
         s.feedback.push({by:id,about:other(m,id),id:m.id,code:q.code,note:String(q.note||'').slice(0,400),at:now})
         if(q.code===1) point(s,other(m,id),'no-show',now)
@@ -338,7 +395,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   }
   function view(x) {
     if(!x) return null
-    const person=users[other(x,id)], partner=x.status==='proposal' && person
+    const o=other(x,id), person=o && (users[o]||deletedPerson), partner=x.status==='proposal' && person
     const {status,start,end}=x
     return {id:x.id,status,start,end,place:spot(x.place,start,end,partner,x.saved),host:x.host===id,late:!!x.late,
       person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look,
@@ -347,7 +404,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
       pick:x.picker===id,wantsPick:!!x.pick,ready:!x.picker || x.picker===id || !!x.yes?.length,
       accepted:x.yes?.includes(id),guestLeft:!!x.left && x.host===id,messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
   }
-  const past=meals.findLast(x=>x.status==='done' && includes(x,id) &&
+  const past=meals.findLast(x=>x.status==='done' && includes(x,id) && users[other(x,id)] &&
     !s.blocks.includes(pair(id,other(x,id))) && !s.feedback.some(f=>f.by===id&&f.id===x.id))
   // Your own seat or search that ran out with nobody, until you dismiss it (or 12 hours pass).
   const ended=!current() && meals.findLast(x=>x.host===id && x.status==='expired' && !x.sources && !x.seen && now-x.end<12*60*minute)

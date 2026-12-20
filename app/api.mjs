@@ -4,7 +4,7 @@
 // Accounts: username with a password (PBKDF2-SHA256), a passkey (WebAuthn, checked here with
 // WebCrypto) or Google. Once a mail sender is configured, a 6-digit email code confirms the
 // address at sign-up and signs in when a password is forgotten or on a new phone.
-import {initial,update,position,nearbyVenues,walks,close,Invalid} from './model.mjs'
+import {initial,update,position,nearbyVenues,walks,close,forget,exportOf,Invalid} from './model.mjs'
 import {venueId} from './places.mjs'
 import {fetchMissing,mapStatus,tilesFor,fallbackTTL} from './live-places.mjs'
 import {inVienna} from './places.mjs'
@@ -99,6 +99,18 @@ export function store(db) {
     addAccount:a=>db('INSERT INTO accounts (username,id,salt,hash,iterations,created,email,google) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
       [a.username,a.id,a.salt??'',a.hash??'',a.iterations??0,a.created,a.email??null,a.google??null],'run'),
     dropAccount:id=>db('DELETE FROM accounts WHERE id=?',[id],'run'),
+    // Account deletion: everything stored under the account, its email and its username, then the account.
+    async forgetAccount(a) {
+      const email=a.email??''
+      await db('DELETE FROM passkeys WHERE account=?',[a.id],'run')
+      await db('DELETE FROM sessions WHERE account=?',[a.id],'run')
+      await db('DELETE FROM challenges WHERE account=? OR username=?',[a.id,a.username],'run')
+      await db('DELETE FROM codes WHERE account=? OR email=?',[a.id,email],'run')
+      await db(`DELETE FROM limits WHERE key IN (?,?,?) OR substr(key,1,length(?))=? OR substr(key,1,length(?))=?`,
+        ['password:'+a.username,'password:'+email,'export:'+a.id,'sent:'+email+' ','sent:'+email+' ','code:'+email+' ','code:'+email+' '],'run')
+      await db('DELETE FROM accounts WHERE id=?',[a.id],'run')
+    },
+    sessionCount:async(a,now)=>(await db('SELECT COUNT(*) AS n FROM sessions WHERE account=? AND expires>?',[a,now],'first')).n,
     setEmail:(id,e)=>db('UPDATE accounts SET email=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM accounts WHERE email=?)',[e,id,e],'run'),
     setGoogle:(id,g)=>db('UPDATE accounts SET google=? WHERE id=? AND google IS NULL',[g,id],'run'),
     setPassword:(id,p)=>db('UPDATE accounts SET salt=?, hash=?, iterations=? WHERE id=?',[p.salt,p.hash,p.iterations,id],'run'),
@@ -466,6 +478,23 @@ async function accountInfo(st,id,emailLogin) {
   const passkeys=(await st.passkeysOf(id)).map(k=>({id:k.id,name:k.name,created:k.created,used:k.used}))
   return {account:{username:a.username,email:a.email,passkeys,password:!!a.hash,google:!!a.google,emailLogin}}
 }
+// Download my data (GDPR Art. 15/20): the account row without secrets, plus what the meal state holds.
+async function exportData(st,id,now) {
+  await limit(st,'export:'+id,10,3600000,now)
+  const a=await st.accountById(id)
+  const iso=t=>t?new Date(t).toISOString():null
+  const passkeys=(await st.passkeysOf(id)).map(k=>({name:k.name,created:iso(k.created),used:iso(k.used)}))
+  return {account:{username:a.username,email:a.email,created:iso(a.created),google:!!a.google,passkeys,
+    sessions:await st.sessionCount(id,now)},...exportOf(await reviewState(st),id,now)}
+}
+// Delete my account (GDPR Art. 17): needs a recent sign-in or the password. Meals first, so a
+// failure there leaves the account in place to try again; then every row of the account.
+async function deleteAccount(st,q,id,signedInAt,now,iterations) {
+  const a=await st.accountById(id)
+  await recentSignIn(st,q,a,signedInAt,now,iterations,'delete your account')
+  await apply(st,s=>{forget(s,id,now)})
+  await st.forgetAccount(a)
+}
 // Removing a passkey never leaves an account without a way to sign in.
 async function removePasskey(st,q,id,emailLogin) {
   const a=await st.accountById(id), keys=await st.passkeysOf(id), key=String(q.id||'')
@@ -617,6 +646,11 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     if(q.action==='passkey-options') return {status:200,body:await passkeyOptions(st,q,origin,now,id,!!mail,ip)}
     if(q.action==='email-code') return {status:200,body:await sendCode(st,q,now,mail,id,signedInAt,iterations,ip,background)}
     if(q.action==='account' && id) return {status:200,body:await accountInfo(st,id,!!mail)}
+    if(q.action==='export' && id) return {status:200,body:await exportData(st,id,now)}
+    if(q.action==='delete-account' && id) {
+      await deleteAccount(st,q,id,signedInAt,now,iterations)
+      return {status:200,body:{...signedOut,deleted:true},session:''}
+    }
     if(q.action==='set-password' && id) {
       await newPassword(st,q,id,signedInAt,now,iterations,hashed)
       q.action='read'

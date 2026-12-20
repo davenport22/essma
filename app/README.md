@@ -102,6 +102,16 @@ A session cookie lasts 180 days. Closing an account (R26) signs it out everywher
 Per IP address, sign-ups are limited to 20 an hour and email codes to 20 an hour (429 "Too many
 tries").
 
+Profile → Your data (GDPR Art. 15, 17, 20). **Download my data** (`export`, 10 an hour per
+account) saves a JSON file with the account (no password hash, tokens, codes or passkey keys),
+profile, location, own meals and messages, feedback given, reports about you (code and date only)
+and points; other people appear only by first name. **Delete account** (`delete-account`) needs a
+sign-in in the last 15 minutes or the current password. It ends open seats and plans like a
+closure (joined seats reopen, partners go back to searching), then erases the profile, location,
+sign-in methods, sessions, codes and safety records about the person. Meals shared with someone
+stay in the partner's history (up to 30 days) as "Deleted account"; feedback written about someone
+else stays without the writer's id. The username and email are free again afterwards.
+
 Passkeys belong to the web address. Moving to an own domain later needs the new address
 listed in `/.well-known/webauthn` on the old one (related origins; Chrome 128+, Safari 18+),
 or people add a new passkey after signing in with an email code. Known gap: someone whose

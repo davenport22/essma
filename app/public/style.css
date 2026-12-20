@@ -244,6 +244,9 @@ h2 .symbol{width:26px;height:26px;margin-right:6px;vertical-align:-3px}
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:15px;color:#607169}
 .steps li{display:flex;align-items:center;gap:6px}
 .steps li:first-child{color:#11633e;font-weight:650}
+.done{color:#11633e;font-weight:650}
+[data-tone=danger]{color:#a3261b;border-color:#a3261b}
+.primary[data-tone=danger]{background:#a3261b;border-color:#a3261b;color:white}
 .steps [aria-current]{color:var(--ink);font-weight:650}
 #toast{position:fixed;left:50%;bottom:24px;z-index:10;display:flex;align-items:center;gap:6px;width:max-content;max-width:min(92vw,480px);padding:13px 18px;border-radius:16px;background:var(--blue);color:white;font-weight:600;box-shadow:0 8px 24px #19302633;opacity:0;pointer-events:none;transform:translate(-50%,16px);transition:opacity .2s,transform .2s}
 #toast.show{opacity:1;transform:translate(-50%,0)}
