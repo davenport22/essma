@@ -504,20 +504,25 @@ function render(){
  main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}${endedCard()}
  <div class="layout">${left}<div class="panel stack" ${plan?'hidden':''}><h2>${icon('time')} Your time</h2>
  <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" data-action="day" data-day="${d}">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
- <div class="split"><label>From<input type="time" value="${clock(start)}" data-action="from"></label><label>Until<input type="time" value="${clock(end)}" data-action="until"></label></div>
+ <div class="split"><label>From<select class="time" data-action="from">${times(clock(start))}</select></label><label>Until<select class="time" data-action="until">${times(clock(end))}</select></label></div>
  <small>Vienna time · Allow at least 30 minutes.</small>
  <label>Walking distance<select data-action="walk">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
  <button data-action="locate">${icon('pin')} Use my location</button>
  <small role="status">${gpsMessage||'Walking times are estimates. Your location stays hidden from other diners.'}</small>
  ${genderField('hostGender')}
  <label class="check"><input type="checkbox" ${same?'checked':''} data-action="same">Only people of my gender</label>
- ${plan?'':nearbyPanel()}
  <button class="primary" data-action="open-seat">Choose a place →</button>
   <button class="choice" data-action="find-someone"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
  <button class="choice" data-action="choose-for-us"><b>Choose for us →</b><small>We look for one person and choose the café for you both.</small></button>
  <small>Choose a place now or find someone first and decide together.</small></div>
- <div class="stack"><div class="row"><h2>Open seats</h2>${plan?'':'<button data-action="open-seat">＋ Open a seat</button>'}</div>
- ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" data-action="open-seat">Open a seat</button></article>`}</div></div>${feedback()}`
+ <div class="stack side"><div class="row"><h2>Open seats</h2>${plan||!seats.length?'':'<button data-action="open-seat">＋ Open a seat</button>'}</div>
+ ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" data-action="open-seat">Open a seat</button></article>`}${plan?'':nearbyPanel()}</div></div>${feedback()}`
+}
+// Quarter-hour choices in 24-hour Vienna time; a value off the grid stays selectable.
+function times(chosen){
+ const all=Array.from({length:96},(_,i)=>String(i/4|0).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0'))
+ if(!all.includes(chosen))all.push(chosen),all.sort()
+ return all.map(t=>`<option ${t===chosen?'selected':''}>${t}</option>`).join('')
 }
 function genderField(id){
  return `<label>Your gender<select id="${id}" data-action="gender">${['Woman','Man','Nonbinary'].map(g=>`<option ${g===state.me.gender?'selected':''}>${g}</option>`).join('')}</select></label>`
@@ -569,10 +574,9 @@ function nearbyPanel(){
  const current=state.window?.[0]===start && state.window?.[1]===end
  const rows=current?state.nearby:[]
  const message=locating?'Waiting for GPS…':!current?'Refresh to see places for this time.':state.mapStatus==='loading'?'Loading nearby places…':state.mapStatus==='outside'?'Places are only available in Vienna.':state.mapStatus==='unavailable'?'Map service unavailable. Try again in 90 seconds.':rows.length?'':'No places found for this time. Try a longer walk or another time.'
- return `<article class="stack" id="nearby"><h2>Nearby places</h2><small>Cafés & restaurants · OpenStreetMap</small>
- <small>My location · ${state.me.walk} min walk</small>
+ return `<article class="stack" id="nearby"><h2>Nearby places</h2><small>Cafés & restaurants within ${state.me.walk} min · OpenStreetMap</small>
  ${message?`<small role="status">${message}</small>`:''}
- ${locating?'':rows.slice(0,3).map(v=>`<div class="row"><div><strong>${escapeText(v.name)}</strong><br><small>${details(v)}</small></div><button data-action="open-seat" data-venue="${v.i}">Open here</button></div>`).join('')}
+ ${locating?'':rows.slice(0,3).map(v=>`<div class="row venue"><div><strong>${escapeText(v.name)}</strong><br><small>${details(v)}</small></div><button data-action="open-seat" data-venue="${v.i}">Open here</button></div>`).join('')}
  ${rows.length>3?'<button data-action="open-seat">See all nearby places</button>':''}
  ${!locating && message?'<button data-action="refresh">Refresh places</button>':''}</article>`
 }
