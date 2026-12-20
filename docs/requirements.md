@@ -57,6 +57,9 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 - **R38** Running costs are **zero except the domain**: only free plans (see [architecture.md](architecture.md)). Any paid service needs an explicit decision.
 - **R39** Restaurants come from **OpenStreetMap** data, with attribution in the app. **Places are loaded live for the area around each user** when they open the app or share a location; only a coarse map tile (about 2 × 2 km) is sent to the map service, never the exact location.
 
+## Food
+- **R40** Cafés show their **cuisine** from OpenStreetMap (e.g. "Japanese") and a 🌱 when OSM marks vegetarian or vegan food. The profile has **optional food preferences** (Coffee & cake · Austrian · Italian & pizza · Asian · Other, default "Anything is fine") and a diet (Anything / Vegetarian / Vegan). Preferences **only sort** cafés and suggested company, they never hide a café or a person. The person you meet sees them on your profile card ("Likes Asian · Vegetarian") (decided 2026-12-20).
+
 ## Quality (non-functional)
 - **R31** Text contrast at least 4.5:1 (3:1 for large or bold text); touch targets at least 44 × 44 px.
 - **R32** Respect the phone's reduced-motion setting; the only larger animation is the "Table set" moment (under 1 s).

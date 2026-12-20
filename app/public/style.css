@@ -355,3 +355,32 @@ footer .footer-actions{display:flex;gap:8px;flex-wrap:wrap}
  .entry>.account-access{order:1}
  .entry>.discover>small{margin-top:-6px}
 }
+/* Food */
+.food{border-top:1px solid var(--line);padding-top:14px}
+.food summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600;font-size:14px;color:var(--blue)}
+.food[open] summary{margin-bottom:8px}
+.food fieldset{border:0;margin:0;padding:0;min-width:0}
+.food legend{font-weight:600;font-size:14px;margin-bottom:8px;padding:0}
+.food legend small{font-weight:400}
+.food .stack>small{font-size:13px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pills label,.segments label{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:22px;background:white;font-size:15px;font-weight:600;cursor:pointer}
+.pills label:has(:checked){background:var(--blue);border-color:var(--blue);color:white}
+.pills input,.segments input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pills label:has(:focus-visible),.segments label:has(:focus-visible){outline:3px solid #e3832b;outline-offset:2px}
+.segments{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;background:#edf1e8;border-radius:17px}
+.segments label{border:0;border-radius:14px;background:transparent}
+.segments label:has(:checked){background:white;color:var(--blue);box-shadow:0 1px 5px #15264320}
+.likes{display:block;margin-top:2px;color:#11633e;font-weight:600}
+.food-line{font-size:14px}
+.food-line .link{padding:4px 6px;min-height:44px}
+.food summary::-webkit-details-marker{display:none}
+.food summary:after{content:"+";margin-left:auto;font-size:20px;line-height:1}
+.food[open] summary:after{content:"–"}
+details.food legend small{display:none}
+/* Profile tabs */
+.profile-tabs{margin:0 auto 16px}
+.profile-tabs [aria-selected=true]{color:var(--blue);background:white;box-shadow:0 1px 5px #15264320}
+.tab-note{margin:0 auto 12px;font-size:14px}
+[role=tabpanel]>.panel.narrow{margin:0 auto 20px}
+.profile-tabs [aria-selected=true]:hover{background:white}

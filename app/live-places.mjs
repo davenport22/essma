@@ -29,13 +29,20 @@ export function query(tiles) {
 }
 // Street and house number, so a map link finds the exact branch of a chain.
 const street=(road,number)=>road && number ? {addr:String(road).trim().slice(0,60)+' '+String(number).trim().slice(0,12)} : {}
+// Cuisine (up to 3 lowercase OSM values) and whether the place marks vegetarian or vegan food.
+const marked=v=>v==='yes' || v==='only'
+export function food(tags) {
+  const cuisine=[...new Set(String(tags.cuisine??'').toLowerCase().split(';').map(c=>c.trim()).filter(c=>c && c.length<=30))].slice(0,3)
+  const veg=marked(tags['diet:vegan']) ? 'vegan' : marked(tags['diet:vegetarian']) ? 'vegetarian' : null
+  return {...(cuisine.length?{cuisine}:{}),...(veg?{veg}:{})}
+}
 export function parse(json) {
   return (json.elements||[]).filter(e=>(e.type==='node'||e.type==='way') && e.tags?.name).map(e=>({
     name:String(e.tags.name).trim().slice(0,80),
     lat:e.lat??e.center?.lat, lon:e.lon??e.center?.lon,
     osm:e.type+'/'+e.id, kind:e.tags.amenity,
     ...(e.tags.opening_hours?{hours:String(e.tags.opening_hours).slice(0,200)}:{}),
-    ...street(e.tags['addr:street'],e.tags['addr:housenumber'])
+    ...street(e.tags['addr:street'],e.tags['addr:housenumber']),...food(e.tags)
   })).filter(p=>p.name && Number.isFinite(p.lat) && Number.isFinite(p.lon))
 }
 
@@ -74,7 +81,7 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
         if(!['node','way'].includes(x.osm_type) || !String(x.name??'').trim()) continue
         const hours=x.extratags?.opening_hours
         rows.push({name:String(x.name).trim().slice(0,80),lat:Number(x.lat),lon:Number(x.lon),osm:x.osm_type+'/'+x.osm_id,
-          kind:x.type,...(hours?{hours:String(hours).slice(0,200)}:{}),...street(x.address?.road,x.address?.house_number)})
+          kind:x.type,...(hours?{hours:String(hours).slice(0,200)}:{}),...street(x.address?.road,x.address?.house_number),...food(x.extratags||{})})
       }
     } catch {}
   }

@@ -32,3 +32,24 @@ export function replaceCatalogue(rows){
   catalogue.clear()
   for(const [id,p] of next)catalogue.set(id,p)
 }
+
+// Food preferences (profile) and venue groups. A venue's group comes from its first OSM cuisine
+// value; one without a cuisine is coffee when it is a café, else other.
+export const foodGroups=['coffee','austrian','italian','asian','other']
+export const diets=['any','vegetarian','vegan']
+const cuisineGroups={
+  coffee:['coffee_shop','coffee','cafe','cake','cakes','tea','bubble_tea','ice_cream','frozen_yogurt','bakery','pastry',
+    'patisserie','confectionery','dessert','chocolate','donut','waffle','crepe','breakfast','brunch','sandwich','bagel'],
+  austrian:['austrian','regional','viennese','heuriger','schnitzel','tyrolean','styrian','german','bavarian'],
+  italian:['italian','pizza','pasta','italian_pizza','neapolitan','trattoria'],
+  asian:['asian','indian','japanese','chinese','thai','vietnamese','korean','sushi','ramen','noodle','noodles','dim_sum',
+    'dumplings','pho','curry','nepalese','pakistani','bangladeshi','sri_lankan','tibetan','indonesian','malaysian',
+    'filipino','taiwanese','cantonese','sichuan','mongolian','burmese','cambodian','laotian','singaporean','himalayan',
+    'japanese_fusion','udon','yakitori','teppanyaki','izakaya','hot_pot','bento','okonomiyaki']
+}
+const groupOf=new Map(Object.entries(cuisineGroups).flatMap(([g,list])=>list.map(c=>[c,g])))
+export function foodGroup(p){
+  const first=p.cuisine?.[0]
+  if(first) return groupOf.get(first)||'other'
+  return p.kind==='cafe'?'coffee':'other'
+}

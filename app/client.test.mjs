@@ -197,3 +197,81 @@ test('Browser errors are reported once per message, at most 5 a page, without th
  assert.equal(reports[1].where,'ui.js:3:4')
  assert.ok(!JSON.stringify(reports).includes('secret'))
 })
+
+test('Food: profile chips, café cuisine with 🌱, the Find company line and the person card',async()=>{
+ const bodies=[]
+ const c=client({fetch:async(url,{body})=>{bodies.push(JSON.parse(body));return {ok:true,json:async()=>({me:null,signedOut:true})}}})
+ await tick()
+ // Sign-up: the food part is folded below the main fields; nothing chosen means "Anything is fine".
+ c.run('state={me:null};render()')
+ const signUp=c.main.innerHTML
+ assert.match(signUp,/<details class="food" id="food"><summary>Food preferences \(optional\)/)
+ assert.ok(signUp.indexOf('name="gender"')<signUp.indexOf('id="food"'))
+ assert.match(signUp,/data-action="food" value="" checked>Anything is fine/)
+ assert.match(signUp,/name="diet" value="any" checked>Anything/)
+ c.querySelector('form').onsubmit({preventDefault(){},target:{fields:{name:'Alex',job:'Artist',topics:'Tea',gender:'Woman',food:'asian',diet:'vegan'}}})
+ await tick()
+ assert.deepEqual([bodies.at(-1).food,bodies.at(-1).diet],[['asian'],'vegan'])
+ // Profile: open, with the saved choices pressed.
+ c.run('STATIC_SITE=true;state={me:{name:"Alex",job:"Artist",topics:"Tea",gender:"Woman",look:[0,0,0,0,false,false],food:["asian","italian"],diet:"vegetarian"}};page="profile";render()')
+ const saved=c.main.innerHTML
+ assert.match(saved,/<div class="food" id="food">/)
+ assert.match(saved,/name="food" value="asian" checked>Asian/)
+ assert.match(saved,/name="food" value="coffee" >☕ Coffee & cake/)
+ assert.match(saved,/data-action="food" value="" >Anything is fine/)
+ assert.match(saved,/name="diet" value="vegetarian" checked>/)
+ // "Anything is fine" clears the others; clearing the last choice selects it again.
+ const boxes=[{value:'',checked:false},{value:'asian',checked:true},{value:'italian',checked:false}]
+ const form={querySelectorAll:()=>boxes}
+ c.run('chooseFood')({...boxes[0],form})
+ c.run('chooseFood')(Object.assign(boxes[0],{checked:true,form}))
+ assert.deepEqual(boxes.map(b=>b.checked),[true,false,false])
+ boxes[1].checked=true
+ c.run('chooseFood')(Object.assign(boxes[1],{form}))
+ assert.equal(boxes[0].checked,false)
+ boxes[1].checked=false
+ c.run('chooseFood')(boxes[1])
+ assert.equal(boxes[0].checked,true)
+ // Find company: one line with a Change button that goes to the profile.
+ assert.equal(c.run('foodLine()'),'<p class="food-line">Food: <b>Italian & pizza, Asian</b> · <b>🌱 Vegetarian</b> · <button class="link" data-action="food-prefs">Change</button></p>')
+ c.run('state.me={...state.me,food:[],diet:"any"}')
+ assert.match(c.run('foodLine()'),/^<p class="food-line">Food: <b>anything<\/b> · <button/)
+ // Cafés: cuisine and 🌱 when OpenStreetMap knows them, nothing otherwise.
+ const veg=c.run('details({walk:7,hours:"open",cuisine:"japanese",veg:"vegan"})')
+ assert.match(veg,/<span class="chip">Japanese<\/span> <span class="chip"><span role="img" aria-label="Vegan options" title="Vegan options">🌱<\/span><\/span> <span class="chip">~7 min walk/)
+ assert.match(c.run('details({walk:7,cuisine:"<b>coffee shop",veg:"maybe"})'),/^<span class="chip">&lt;b&gt;coffee shop<\/span> <span class="chip">~7 min walk<\/span>$/)
+ assert.equal(c.run('details({walk:7,hours:"open"})'),'<span class="chip">~7 min walk</span> <span class="chip">Scheduled open</span>')
+ // The other person's card: what they like, only when set.
+ assert.match(c.run('person({name:"Bo",job:"Cook",topics:"Jazz",look:[0,0,0,0,false,false],food:["asian","italian"],diet:"vegetarian"})'),/<small class="likes">Likes Italian & pizza, Asian · Vegetarian<\/small>/)
+ assert.match(c.run('person({name:"Bo",job:"Cook",topics:"Jazz",look:[0,0,0,0,false,false],diet:"vegan"})'),/<small class="likes">Vegan<\/small>/)
+ assert.doesNotMatch(c.run('person({name:"Bo",job:"Cook",topics:"Jazz",look:[0,0,0,0,false,false],food:[],diet:"any"})'),/likes/)
+})
+
+test('Profile page: a Profile tab for what others see and a Settings tab for you only',async()=>{
+ const c=client()
+ await tick()
+ c.main.querySelectorAll=()=>[]
+ c.run('state={me:{name:"Alex",job:"Artist",topics:"Tea",gender:"Woman",look:[0,0,0,0,false,false],food:[],diet:"any"}};profile()')
+ const panels=()=>{
+  const html=c.main.innerHTML,at=html.indexOf('id="tab-settings"')
+  return {html,profile:html.slice(0,at),settings:html.slice(at)}
+ }
+ let {html,profile,settings}=panels()
+ assert.match(html,/role="tablist"/)
+ assert.match(html,/role="tab" id="tab-profile-label" aria-controls="tab-profile" aria-selected="true"/)
+ assert.match(html,/role="tab" id="tab-settings-label" aria-controls="tab-settings" aria-selected="false"/)
+ for(const part of ['data-action="avatar"','name="name"','name="job"','name="topics"','name="gender"','id="food"','Save changes'])assert.ok(profile.includes(part),part)
+ for(const part of ['id="account"','data-action="install"','data-action="download-data"','data-action="delete-account"','data-action="sign-out"'])assert.ok(settings.includes(part),part)
+ assert.match(settings,/^id="tab-settings" aria-labelledby="tab-settings-label" hidden>/)
+ // The chosen tab stays when the page is drawn again; Profile in the header opens the Profile tab.
+ c.run('showTab("settings");render()')
+ ;({profile,settings}=panels())
+ assert.match(profile,/id="tab-profile" aria-labelledby="tab-profile-label" hidden>/)
+ assert.doesNotMatch(settings,/^id="tab-settings"[^>]*hidden/)
+ c.listeners.click({target:{closest:()=>({dataset:{action:'profile'}})}})
+ assert.match(panels().settings,/^id="tab-settings"[^>]*hidden>/)
+ // Sign-up has no tabs: only the form, with Sign out under it.
+ c.run('state={me:null};render()')
+ assert.doesNotMatch(c.main.innerHTML,/tablist/)
+ assert.match(c.main.innerHTML,/Find a table →<\/button><button type="button" class="link" data-action="sign-out">/)
+})

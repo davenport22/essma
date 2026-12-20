@@ -133,6 +133,16 @@ Worker instances. Live search covers the Vienna box only, and one IP address can
 30 times a minute without an account.
 No prebuilt venues are served in production. The seed list lives only in tests. Set `LIVE_PLACES=0` to switch live loading off (the tests do).
 
+## Food
+
+Each café shows its OpenStreetMap cuisine ("Japanese") and a 🌱 when OSM marks vegetarian or
+vegan food (R40). The profile has optional food preferences (Coffee & cake, Austrian, Italian &
+pizza, Asian, Other; default "Anything is fine") and a diet (Anything, Vegetarian, Vegan); at
+sign-up they stay folded. They only sort: cafés that suit both people come first, and a search
+prefers the partner who shares most food groups. No café or person is ever left out because of
+them. The person you meet sees "Likes … · Vegetarian" on your card, and the Find company card
+shows your own choice with a Change link. They are part of Download my data.
+
 ## Operator review
 
 Online and locally: open `/review.html` and enter the review key. It lists people with

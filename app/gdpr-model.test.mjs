@@ -95,7 +95,7 @@ test('The data export holds the person’s own data and other people only by fir
   assert.ok(!json.includes('Smith'),'first names only')
   assert.deepEqual(JSON.parse(json),e,'plain JSON')
   assert.deepEqual(e.profile,{name:'Xena Park',job:'Artist',topics:'Art',gender:'Woman',sameGender:false,
-    look:[0,1,2,3,false,true],walk:10,closed:null})
+    look:[0,1,2,3,false,true],walk:10,food:[],diet:'any',closed:null})
   assert.deepEqual(e.location,{lat:48.209,lon:16.373,at:new Date(now).toISOString()})
   const past=e.meals.find(m=>m.id==='past')
   assert.deepEqual(past,{id:'past',role:'guest',status:'done',start:new Date(now-3*day).toISOString(),

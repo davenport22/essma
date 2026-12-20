@@ -1,5 +1,5 @@
 import {windowHours} from './hours.mjs'
-import {catalogue,centre,walk,venueId} from './places.mjs'
+import {catalogue,centre,walk,venueId,foodGroup,foodGroups,diets} from './places.mjs'
 import {fallbackTTL} from './live-places.mjs'
 
 export function initial() {
@@ -12,7 +12,7 @@ function check(ok, message='Check your details.') {
   if (!ok) throw new Invalid(message)
 }
 
-function profile({name,job,topics,gender,look}) {
+function profile({name,job,topics,gender,look,food,diet}) {
   for (const value of [name,job,topics]) {
     check(typeof value === 'string' && value.trim() && value.length <= 80)
   }
@@ -21,7 +21,11 @@ function profile({name,job,topics,gender,look}) {
   check(Array.isArray(look) && (look.length === 6 || look.length === 7) &&
     [5,6,6,6].every((n,i)=>Number.isInteger(look[i]) && look[i]>=0 && look[i]<n) &&
     look.slice(4).every(x=>typeof x==='boolean'))
-  return {name:name.trim(),job:job.trim(),topics:topics.trim(),gender,look}
+  // Food preferences only sort places and partners; empty means anything is fine. Left out: unchanged.
+  check(food===undefined || Array.isArray(food) && food.every(f=>foodGroups.includes(f)) && new Set(food).size===food.length)
+  check(diet===undefined || diets.includes(diet))
+  return {name:name.trim(),job:job.trim(),topics:topics.trim(),gender,look,
+    ...(food?{food:foodGroups.filter(f=>food.includes(f))}:{}),...(diet?{diet}:{})}
 }
 
 // Live places fetched around people (live-places.mjs) are kept in the state, so every
@@ -32,7 +36,8 @@ export function learnPlaces(s,found,now=Date.now()) {
     // A partial (fallback) tile is searched again after an hour instead of a week.
     if(tile) s.tiles[tile]=partial ? now-7*24*3600000+fallbackTTL : now
     for(const p of rows) {
-      try { s.venues[venueId(p)]={name:p.name,lat:p.lat,lon:p.lon,osm:p.osm,...(p.hours?{hours:p.hours}:{}),...(p.addr?{addr:p.addr}:{})} } catch {}
+      try { s.venues[venueId(p)]={name:p.name,lat:p.lat,lon:p.lon,osm:p.osm,...(p.kind?{kind:p.kind}:{}),...(p.hours?{hours:p.hours}:{}),
+        ...(p.addr?{addr:p.addr}:{}),...(p.cuisine?{cuisine:p.cuisine}:{}),...(p.veg?{veg:p.veg}:{})} } catch {}
     }
   }
 }
@@ -66,7 +71,16 @@ export function position(loc) {
   return {lat:Math.round(lat*1000)/1000,lon:Math.round(lon*1000)/1000}
 }
 const reach=u=>u.walk || 10
-// Rank by hours, then by the longer walk. Break ties near the midpoint.
+const likes=u=>u.food || []
+const diet=u=>u.diet || 'any'
+// How well a place suits someone: 1 for a liked food group (or anything), 1 more for food that fits their diet.
+const suits=(u,group,veg)=>(!likes(u).length || likes(u).includes(group) ? 1 : 0) +
+  (diet(u)==='vegetarian' && veg || diet(u)==='vegan' && veg==='vegan' ? 1 : 0)
+// Shared food groups of two people; anything counts as one.
+const shared=(a,b)=>!likes(a).length || !likes(b).length ? 1 : likes(a).filter(f=>likes(b).includes(f)).length
+// What the client shows about a place's food.
+const dish=p=>({...(p.cuisine?.length?{cuisine:p.cuisine[0].replaceAll('_',' ')}:{}),food:foodGroup(p),...(p.veg?{veg:p.veg}:{})})
+// Rank by food preferences, then hours, then by the longer walk. Break ties near the midpoint.
 function nearby(venues,start,end,...who) {
   if(!located(...who))return []
   const hours=windowHours(start,end)
@@ -81,9 +95,10 @@ function nearby(venues,start,end,...who) {
     if(walks.some((t,k)=>t>reach(who[k])))continue
     const status=hours(p.hours)
     if(status==='closed')continue
-    candidates.push({i,unknown:status==='unknown',far:Math.max(...walks),mid:walk(midpoint,p)})
+    const group=foodGroup(p)
+    candidates.push({i,score:who.reduce((v,u)=>v+suits(u,group,p.veg),0),unknown:status==='unknown',far:Math.max(...walks),mid:walk(midpoint,p)})
   }
-  return candidates.sort((a,b)=>a.unknown-b.unknown || a.far-b.far || a.mid-b.mid || a.i-b.i)
+  return candidates.sort((a,b)=>b.score-a.score || a.unknown-b.unknown || a.far-b.far || a.mid-b.mid || a.i-b.i)
     .map(x=>x.i)
 }
 function available(venues,i,start,end,...who){
@@ -161,7 +176,7 @@ export function exportOf(s,id,now=Date.now()) {
   if(!u) return null
   const when=t=>t==null?null:new Date(t).toISOString(), venues=localPlaces(s)
   return {exportedAt:when(now),
-    profile:{name:u.name,job:u.job,topics:u.topics,gender:u.gender,sameGender:!!u.same,look:u.look,walk:reach(u),
+    profile:{name:u.name,job:u.job,topics:u.topics,gender:u.gender,sameGender:!!u.same,look:u.look,walk:reach(u),food:likes(u),diet:diet(u),
       closed:u.closed?{why:u.closed.why,at:when(u.closed.at)}:null},
     location:u.loc?{lat:u.loc.lat,lon:u.loc.lon,at:when(u.locatedAt)}:null,
     meals:s.meals.filter(m=>includes(m,id)).map(m=>{
@@ -184,19 +199,30 @@ export function exportOf(s,id,now=Date.now()) {
 // while a 30-minute meal still fits after the 30 minutes for replies.
 const soon=now=>Math.ceil((now+30*minute)/(5*minute))*5*minute
 const closes=m=>Math.max(m.start-15*minute,m.end-60*minute)
+// Only the viewer's search is matched. Its partner is the earliest eligible search sharing the
+// most food groups with the viewer; preferences never exclude anyone. The earlier search hosts.
 function match(s,now,venues,viewer) {
-  for(const a of s.meals) {
-    if(a.status!=='waiting') continue
-    const A=s.users[a.host]
-    let options,start,end
-    const b=s.meals.find(b=> b!==a && b.status==='waiting' &&
-      allows(s.users[a.host],s.users[b.host]) &&
-      (a.host===viewer || b.host===viewer) &&
-      !s.blocks.includes(pair(a.host,b.host)) &&
-      !s.passes.some(p=>p.day===day(now) && p.pair===pair(a.host,b.host)) &&
-      (end=Math.min(a.end,b.end))-(start=Math.max(a.start,b.start,Math.min(soon(now),end-30*minute)))>=30*minute &&
-      (options=nearby(venues,start,end,A,s.users[b.host]).slice(0,3)).length)
-    if(!b) continue
+  const me=s.users[viewer], most=likes(me).length || 1
+  for(const mine of s.meals.filter(m=>m.host===viewer && m.status==='waiting')) {
+    let best, before=true
+    for(const o of s.meals) {
+      if(o===mine) { before=false; continue }
+      const them=s.users[o.host]
+      if(o.status!=='waiting' || !allows(me,them) ||
+        s.blocks.includes(pair(viewer,o.host)) ||
+        s.passes.some(p=>p.day===day(now) && p.pair===pair(viewer,o.host))) continue
+      const both=shared(me,them)
+      if(best && both<=best.both) continue
+      const end=Math.min(mine.end,o.end), start=Math.max(mine.start,o.start,Math.min(soon(now),end-30*minute))
+      if(end-start<30*minute) continue
+      const [a,b]=before ? [o,mine] : [mine,o]
+      const options=nearby(venues,start,end,s.users[a.host],s.users[b.host]).slice(0,3)
+      if(!options.length) continue
+      best={a,b,both,options,start,end}
+      if(both>=most) break
+    }
+    if(!best) continue
+    const {a,b,options,start,end}=best
     const picker=a.pick ? a.host : b.pick ? b.host : null
     a.status=b.status='paired'
     s.meals.push({id:crypto.randomUUID(),host:a.host,guest:b.host,picker,options,start,end,
@@ -240,7 +266,7 @@ export function nearbyVenues(venues,loc,minutes,from,to){
   const who={loc,walk:minutes}
   return nearby(venues,from,to,who).slice(0,12).map(i=>{
     const p=venues.get(i)
-    return {i,name:p.name,osm:p.osm,lat:p.lat,lon:p.lon,addr:p.addr,walk:walk(loc,p),hours:windowHours(from,to)(p.hours)}
+    return {i,name:p.name,osm:p.osm,lat:p.lat,lon:p.lon,addr:p.addr,walk:walk(loc,p),hours:windowHours(from,to)(p.hours),...dish(p)}
   })
 }
 
@@ -403,7 +429,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
     const p=saved||venues.get(i)
     if(!p)return {i,name:'Venue unavailable',hours:'closed',walk:'–'}
     return {i,name:p.name,osm:p.osm,lat:p.lat,lon:p.lon,addr:p.addr,walk:me.loc?walk(here(me),p):'–',
-      guestWalk:partner?.loc && me.loc?compare(walk(here(partner),p)-walk(here(me),p)):undefined,hours:windowHours(start,end)(p.hours)}
+      guestWalk:partner?.loc && me.loc?compare(walk(here(partner),p)-walk(here(me),p)):undefined,hours:windowHours(start,end)(p.hours),...dish(p)}
   }
   function view(x) {
     if(!x) return null
@@ -411,7 +437,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
     const {status,start,end}=x
     return {id:x.id,status,start,end,place:spot(x.place,start,end,partner,x.saved),host:x.host===id,late:!!x.late,
       person:person && {name:person.name,job:person.job,topics:person.topics,look:person.look,
-        sameGender:person.gender===me.gender},
+        sameGender:person.gender===me.gender,food:likes(person),...(diet(person)!=='any'?{diet:diet(person)}:{})},
       options:x.options?.filter(i=>available(venues,i,start,end,me,person)).map(i=>spot(i,start,end,partner)),removable:x.host===id && !x.sources && !!x.guest,
       pick:x.picker===id,wantsPick:!!x.pick,ready:!x.picker || x.picker===id || !!x.yes?.length,
       accepted:x.yes?.includes(id),guestLeft:!!x.left && x.host===id,messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
@@ -428,7 +454,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   const from=Number.isSafeInteger(q.from) && Math.abs(q.from-now)<49*60*minute?q.from:now
   const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=24*60*minute?q.to:from+60*minute
   const {closed,loc,locatedAt,...profileData}=me
-  return {me:{...profileData,walk:reach(me),located:!!loc,same:!!me.same},plan:view(current()),past:view(past),ended:view(ended),history,
+  return {me:{...profileData,walk:reach(me),located:!!loc,same:!!me.same,food:likes(me),diet:diet(me)},plan:view(current()),past:view(past),ended:view(ended),history,
     // While searching, the cafés for the search window (to switch to an open seat); else for the chosen time.
     nearby:(cur=>!cur?nearby(venues,from,to,me).slice(0,12).map(i=>spot(i,from,to)):
       cur.status==='waiting'?nearby(venues,cur.start,cur.end,me).slice(0,12).map(i=>spot(i,cur.start,cur.end)):[])(current()),

@@ -463,7 +463,15 @@ function showQR(){
  modal('Scan to open Same Table',`<img class="qr-large" src="app-qr.svg" alt="QR code that opens Same Table">
  <p>Point a phone camera at the code. It opens <b>same-table-90w.pages.dev</b>.</p>`)
 }
-function profile(){page='profile';render()}
+// Profile page tabs: Profile (what others see) or Settings (only you); remembered for the session.
+let profileTab='profile'
+function profile(){page='profile';profileTab='profile';render()}
+// Switch in place, so unsaved changes in the form stay.
+function showTab(key){
+ profileTab=key
+ for(const t of main.querySelectorAll('[role=tab]'))t.setAttribute('aria-selected',t.dataset.tab===key)
+ for(const panel of main.querySelectorAll('[role=tabpanel]'))panel.hidden=panel.id!=='tab-'+key
+}
 function home(){page='home';render()}
 function myTable(){page='plan';render()}
 function render(){
@@ -480,22 +488,32 @@ function render(){
  if(state.me){looks[3]=state.me.look;updateAvatar()}
  if(!state.me || page==='profile'){
   const p=state.me||{}
-  main.innerHTML=`<div class="welcome"><h1>${p.name?'Your profile':'Share a meal'}</h1><p>${p.name?'Help your guest recognise you.':'Choose what other diners will see.'}</p></div>
-  <form class="stack panel narrow"><div class="person"><div id="avatar">${face(looks[3])}</div><button type="button" data-action="avatar">Design your avatar</button></div>
+  const tab=(key,title)=>`<button role="tab" id="tab-${key}-label" aria-controls="tab-${key}" aria-selected="${profileTab===key}" data-action="profile-tab" data-tab="${key}">${title}</button>`
+  const signOut=globalThis.STATIC_SITE?'':'<button type="button" class="link" data-action="sign-out">Sign out</button>'
+  const form=`<form class="stack panel narrow"><div class="person"><div id="avatar">${face(looks[3])}</div><button type="button" data-action="avatar">Design your avatar</button></div>
   ${[['name','First name','Alex'],['job','What you do','Designer'],['topics','Conversation topics','Films, hiking, coffee']].map(([key,title,hint])=>`<label>${title}<input required maxlength="${key==='name'?24:80}" placeholder="${hint}" name="${key}" value="${escapeText(p[key]||'')}"></label>`).join('')}
   <label>Your gender<select name="gender" required><option value="">Choose one</option>${['Woman','Man','Nonbinary'].map(g=>`<option ${g===p.gender?'selected':''}>${g}</option>`).join('')}</select></label>
+  ${foodFields(p)}
   ${globalThis.STATIC_SITE?'<small>Demo changes stay in this browser.</small>':''}
-  <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" data-action="install">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" data-action="sign-out">Sign out</button>'}</form>
-  ${p.name && !globalThis.STATIC_SITE?`<div class="panel narrow stack" id="account"><h2>${icon('key')} Sign-in</h2><p class="loading">Loading sign-in options…</p></div>
-  <div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Same Table holds about you, or delete your account.</p>
+  <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'':signOut}</form>`
+  // Signed up: Profile (what others see) and Settings (only you). At sign-up only the form.
+  main.innerHTML=!p.name?`<div class="welcome"><h1>Share a meal</h1><p>Choose what other diners will see.</p></div>${form}`:
+  `<div class="welcome"><h1>Your profile</h1></div>
+  <div class="split days narrow profile-tabs" role="tablist" aria-label="Profile">${tab('profile','Profile')}${tab('settings','Settings')}</div>
+  <div role="tabpanel" id="tab-profile" aria-labelledby="tab-profile-label" ${profileTab==='profile'?'':'hidden'}><p class="narrow tab-note">What other diners see. Helps your guest recognise you.</p>${form}</div>
+  <div role="tabpanel" id="tab-settings" aria-labelledby="tab-settings-label" ${profileTab==='settings'?'':'hidden'}><p class="narrow tab-note">Only you see this.</p>
+  ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack" id="account"><h2>${icon('key')} Sign-in</h2><p class="loading">Loading sign-in options…</p></div>`}
+  <div class="panel narrow stack"><h2>This device</h2><button type="button" data-action="install">Install guide</button>${signOut}</div>
+  ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Same Table holds about you, or delete your account.</p>
   <button type="button" data-action="download-data">Download my data</button>
-  <button type="button" data-action="delete-account" ${danger}>Delete account</button></div>`:''}`
+  <button type="button" data-action="delete-account" ${danger}>Delete account</button></div>`}</div>`
   if(p.name && !globalThis.STATIC_SITE)showAccount()
   $('form').onsubmit=e=>{
    e.preventDefault()
    page='home'
    const useFix=!state.me && guestLocation && Date.now()-lastFix<300000
-   request('profile',{...Object.fromEntries(new FormData(e.target)),look:looks[3],...(useFix?{loc:guestLocation}:{})}).then(ok=>{
+   const fields=[...new FormData(e.target)]
+   request('profile',{...Object.fromEntries(fields),food:fields.filter(([k])=>k==='food').map(([,v])=>v),look:looks[3],...(useFix?{loc:guestLocation}:{})}).then(ok=>{
     if(ok && useFix){guestLocation=null;store.setItem('gps','on');if(guestWalk!==10)settings({walk:guestWalk})}
    })
   }
@@ -522,7 +540,7 @@ function render(){
  ${genderField('hostGender')}
  <label class="check"><input type="checkbox" ${same?'checked':''} data-action="same">Only people of my gender</label>
  ${gpsMessage?`<small role="status">${gpsMessage}</small>`:''}</div></section>`
- const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Find company</h2><p>We find one person free at this time near you.</p>
+ const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Find company</h2><p>We find one person free at this time near you.</p>${foodLine()}
  <fieldset class="stack"><legend>Who picks the café?</legend>${[[true,'I pick · 3 cafés near us both'],[false,'The app picks · closest café for us both']].map(([value,text])=>
   `<label class="cafe"><input type="radio" name="pick" value="${value}" data-action="pick" ${value===pickCafe?'checked':''}>${text}</label>`).join('')}</fieldset>
  <button class="primary" data-action="find-someone">Find someone · ${clock(start)}–${clock(end)} →</button>
@@ -626,8 +644,38 @@ function setTime(el,last){
   request()
  }catch{render();alert('Choose a valid time.')}
 }
+// Food preferences are optional and only sort cafés and company, never hide anyone (README: Food).
+const foodNames={coffee:'Coffee & cake',austrian:'Austrian',italian:'Italian & pizza',asian:'Asian',other:'Other'}
+const dietNames={vegetarian:'Vegetarian',vegan:'Vegan'}
+const foodOf=p=>Array.isArray(p?.food)?Object.keys(foodNames).filter(k=>p.food.includes(k)).map(k=>foodNames[k]).join(', '):''
+const dietOf=p=>Object.hasOwn(dietNames,p?.diet??'')?dietNames[p.diet]:''
+// Profile: "What do you like?" chips and the diet. At sign-up it stays folded so the first form is short.
+function foodFields(p){
+ const food=Array.isArray(p.food)?p.food:[],diet=dietOf(p)?p.diet:'any'
+ const pill=(attrs,text,on)=>`<label><input type="checkbox" data-action="food" ${attrs} ${on?'checked':''}>${text}</label>`
+ const body=`<div class="stack"><fieldset><legend>What do you like? <small>(optional)</small></legend><div class="pills">
+ ${pill('value=""','Anything is fine',!food.length)}${Object.entries(foodNames).map(([k,t])=>pill(`name="food" value="${k}"`,(k==='coffee'?'☕ ':'')+t,food.includes(k))).join('')}</div></fieldset>
+ <fieldset><legend>Diet</legend><div class="segments">${[['any','Anything'],...Object.entries(dietNames)].map(([k,t])=>`<label><input type="radio" name="diet" value="${k}" ${k===diet?'checked':''}>${t}</label>`).join('')}</div></fieldset>
+ <small>Only sorts cafés and company, never hides anyone. The person you meet sees it.</small></div>`
+ return p.name?`<div class="food" id="food">${body}</div>`:`<details class="food" id="food"><summary>Food preferences (optional)</summary>${body}</details>`
+}
+// "Anything is fine" clears the other choices; clearing them all selects it again.
+function chooseFood(el){
+ const boxes=Array.from(el.form.querySelectorAll('[data-action=food]')),anything=boxes.find(b=>!b.value)
+ if(el===anything)for(const b of boxes)b.checked=b===anything
+ else anything.checked=!boxes.some(b=>b.value && b.checked)
+}
+// Find company: "Food: Asian, Italian & pizza · 🌱 Vegetarian · Change".
+function foodLine(){
+ const diet=dietOf(state.me)
+ return `<p class="food-line">Food: <b>${foodOf(state.me)||'anything'}</b>${diet?` · <b>🌱 ${diet}</b>`:''} · <button class="link" data-action="food-prefs">Change</button></p>`
+}
+function likes(p){
+ const text=[foodOf(p)&&'Likes '+foodOf(p),dietOf(p)].filter(Boolean).join(' · ')
+ return text?`<small class="likes">${text}</small>`:''
+}
 function person(p){
- return `<div class="person">${face(p.look)}<div><h3>${escapeText(p.name)}</h3><p>${escapeText(p.job)}</p><small>${escapeText(p.topics)}</small></div></div>`
+ return `<div class="person">${face(p.look)}<div><h3>${escapeText(p.name)}</h3><p>${escapeText(p.job)}</p><small>${escapeText(p.topics)}</small>${likes(p)}</div></div>`
 }
 function when(x){
  return `${date(x.start)===date(Date.now())?'Today':'Tomorrow'} · ${clock(x.start)}–${clock(x.end)}`
@@ -656,11 +704,15 @@ const point=v=>v.lat.toFixed(5)+','+v.lon.toFixed(5)
 const mapLink=v=>v.addr ? 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v.name+', '+v.addr+', Wien') :
  'https://www.google.com/maps/search/'+encodeURIComponent(v.name)+'/@'+point(v)+',19z'
 const destination=v=>v.addr ? v.name+', '+v.addr+', Wien' : located(v) ? point(v) : v.name+', Wien'
+const vegNames={vegetarian:'Vegetarian options',vegan:'Vegan options'}
 function details(v){
  const walks=Object.hasOwn(guestWalks,v.guestWalk??'') ? 'You ~'+v.walk+' min · Guest: '+guestWalks[v.guestWalk] : '~'+v.walk+' min walk'
  const hours={open:'Scheduled open',closed:'Unavailable',unknown:'Check hours'}
+ // OpenStreetMap's cuisine ("japanese") and 🌱 when it marks vegetarian or vegan food.
+ const cuisine=v.cuisine?escapeText(v.cuisine[0].toUpperCase()+v.cuisine.slice(1)):''
+ const veg=Object.hasOwn(vegNames,v.veg??'')?'<span role="img" aria-label="'+vegNames[v.veg]+'" title="'+vegNames[v.veg]+'">🌱</span>':''
  // Separate chips: a line breaks only between them, never inside one.
- return [located(v)?'<a href="'+mapLink(v)+'" target="_blank" rel="noreferrer">Map ↗</a>':'',walks,hours[v.hours]].filter(Boolean).map(t=>'<span class="chip">'+t+'</span>').join(' ')
+ return [located(v)?'<a href="'+mapLink(v)+'" target="_blank" rel="noreferrer">Map ↗</a>':'',cuisine,veg,walks,hours[v.hours]].filter(Boolean).map(t=>'<span class="chip">'+t+'</span>').join(' ')
 }
 function place(x){
  return `<div class="place"><strong>${icon('pin')}${x.place?escapeText(x.place.name):'Place to be chosen'}</strong><p>${x.place?details(x.place)+' · ':''}${when(x)}</p></div>`
@@ -740,7 +792,7 @@ function planView(x){
  <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">SET</div><div class="avatar">${face(x.person.look)}</div></div>
  <p>You and ${escapeText(x.person.name)}</p>${place(x)}</div>
  <div class="panel stack"><h2>Find each other</h2>
- <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small></div></div>
+ <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small>${likes(x.person)}</div></div>
  <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button data-action="show-me">Show my avatar</button></div>
  <small>Opens Google Maps. <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/${x.place.osm}">Also on OpenStreetMap</a>.</small>
  <h3>Quick messages</h3>${x.messages.map(t=>`<p><b>${t.mine?'You':escapeText(x.person.name)}</b> · ${messages[t.code]}${t.at?` <small>${clock(t.at)}</small>`:''}</p>`).join('')||'<small>No messages yet. Tap one when you arrive.</small>'}
@@ -767,6 +819,7 @@ const clicks={
  close:()=>dlg.close(),
  logo:(el,e)=>{e.preventDefault();goHome()},
  find:()=>home(),plans:()=>myTable(),profile:()=>profile(),avatar:()=>editFace(),qr:()=>showQR(),
+ 'food-prefs':()=>{profile();$('#food')?.scrollIntoView?.({block:'center'})},'profile-tab':el=>showTab(el.dataset.tab),
  install:()=>installHelp(),notes:()=>allowNotes(),refresh:()=>request(),
  'add-passkey':()=>addPasskey(),'remove-passkey':el=>removePasskey(el.dataset.id),
  'download-data':el=>downloadData(el),'delete-account':()=>deleteAccount(),
@@ -798,7 +851,7 @@ const changes={
  from:el=>setTime(el,0),until:el=>setTime(el,1),
  walk:el=>settings({walk:Number(el.value)}),gender:el=>{editGender=false;settings({gender:el.value})},
  pick:el=>{pickCafe=el.value==='true'},
- same:el=>{same=el.checked;render()},glasses:el=>chooseFeature(4,el.checked)
+ same:el=>{same=el.checked;render()},glasses:el=>chooseFeature(4,el.checked),food:el=>chooseFood(el)
 }
 for(const [type,table] of [['click',clicks],['change',changes]])
  document.addEventListener(type,e=>{
