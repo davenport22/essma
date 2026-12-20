@@ -23,7 +23,7 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 - **R11** The picker sees the person and **3 real public places** near both, with walking time for each, picks one and says yes.
 - **R12** The other person then gets the finished plan (person, place, time) and says yes or no.
 - **R13** The meal is confirmed only when **both** said yes.
-- **R14** "No, next one" is limited to **3 per user per day**. A "no" counts toward the skips of the person who said it.
+- **R14** "Not this time" looks for the next person **3 times per user per day**; after that it only ends the suggestion. A "no" counts toward the skips of the person who said it.
 - **R15** The other person can answer **until 15 minutes before the meal starts** (and only while the place is open at that time). Until then nobody else is proposed for that picker. After that the suggestion expires and the picker gets the next one.
 
 ## Joining (free seats nearby)

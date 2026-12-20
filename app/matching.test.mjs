@@ -234,3 +234,17 @@ test('Closing a guest account reopens the seat; cancelling a matched plan cancel
   m.run('B',{action:'cancel',id:plan.id})
   assert.equal(m.s.meals.find(x=>x.id===plan.id).status,'cancelled')
 })
+
+test('After 3 skips a day, "Not this time" still ends a suggestion instead of failing (R14)',()=>{
+  const {s,run}=setup()
+  const today=new Date(now).toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'})
+  s.passes.push(...['x','y','z'].map(o=>({by:'A',day:today,pair:'A|'+o})))
+  run('A',post);run('B',post)
+  const plan=run('A').plan
+  assert.equal(plan.status,'proposal')
+  run('A',{action:'skip',id:plan.id})
+  assert.equal(s.meals.find(m=>m.id===plan.id).status,'cancelled')
+  assert.equal(run('B').plan?.status,'waiting')
+  assert.equal(run('A').plan,null)
+  assert.deepEqual(s.points,[])
+})

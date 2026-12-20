@@ -337,7 +337,15 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         break
       case 'skip':
         check(mine && m.status==='proposal')
-        check(s.passes.filter(p=>p.by===id && p.day===day(now)).length<3,'Daily skip limit reached.')
+        // "Not this time" is the only way out of a suggestion. After 3 skips a day (R14) it
+        // no longer looks for someone else: it ends the plan like a cancel, same point rule.
+        if(s.passes.filter(p=>p.by===id && p.day===day(now)).length>=3) {
+          if(m.yes.includes(id) && m.start-now<30*minute) point(s,id,'late cancel',now)
+          s.passes.push({day:day(now),pair:pair(id,other(m,id))})
+          release(m)
+          m.status='cancelled'
+          break
+        }
         s.passes.push({by:id,day:day(now),pair:pair(id,other(m,id))})
         m.status='declined'
         for(const src of meals.filter(x=>m.sources.includes(x.id))) src.status='waiting'

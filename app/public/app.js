@@ -669,7 +669,7 @@ async function openSeat(preferred){
 }
  const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
 const marks={open:'coffee',waiting:'find',proposal:'magic',confirmed:'check'}
-const steps={open:['Table created','Waiting for a guest','Table set'],waiting:['Search started','Finding someone nearby','Table set'],proposal:['Match found','Both say yes','Table set']}
+const steps={open:['Table created','Waiting for a guest','Table set'],waiting:['Search started','Finding someone nearby','Table set'],proposal:['Found someone','Both say yes','Table set']}
 function progress(status){
  return `<ol class="steps">${steps[status].map((t,i)=>`<li${i===1?' aria-current="step"':''}>${icon(['check','time','coffee'][i])}${t}</li>`).join('')}</ol>`
 }
@@ -697,14 +697,15 @@ function planView(x){
  const confirmed=x.status==='confirmed'
  let content=''
  if(x.status==='proposal'){
-  content=!x.options.length?'<p>No suitable café remains. Skip to find another plan.</p>':x.accepted||!x.ready?'<p>Waiting for your guest to reply.</p>':`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
-  content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button data-action="skip" data-id="${x.id}">No, next one</button>`
+  const who=escapeText(x.person?.name||'They')
+  content=!x.options.length?'<p>No suitable café remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:!x.ready?`<p>${who} is choosing a café in your area. Then you say yes or no.</p>`:`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
+  content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
  if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
  if(x.status==='waiting')content=`<p>We’re looking for one person who is free at this time within ${state.me.walk} min of you. As soon as we find someone, ${x.wantsPick?'you pick one of 3 cafés near you both':'we pick a café near you both'}, and you both say yes.</p>
  <small>The search ends at ${clock(Math.max(x.start-900000,x.end-3600000))} if nobody is found. You can leave this screen; we keep looking.</small>
  <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Pick a café now instead</button></div>`
- const actions=`<div class="row"><button data-action="cancel" data-id="${x.id}">Cancel plan</button>${x.removable?`<button class="link" data-action="remove" data-id="${x.id}">Remove guest</button>`:''}${x.person?block(x):''}</div>`
+ const actions=`<div class="row">${x.status==='proposal'?'':`<button data-action="cancel" data-id="${x.id}">Cancel plan</button>`}${x.removable?`<button class="link" data-action="remove" data-id="${x.id}">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
   main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`+historyPanel()
   return
