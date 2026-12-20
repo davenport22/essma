@@ -32,7 +32,7 @@ export function learnPlaces(s,found,now=Date.now()) {
     // A partial (fallback) tile is searched again after an hour instead of a week.
     if(tile) s.tiles[tile]=partial ? now-7*24*3600000+fallbackTTL : now
     for(const p of rows) {
-      try { s.venues[venueId(p)]={name:p.name,lat:p.lat,lon:p.lon,osm:p.osm,...(p.hours?{hours:p.hours}:{})} } catch {}
+      try { s.venues[venueId(p)]={name:p.name,lat:p.lat,lon:p.lon,osm:p.osm,...(p.hours?{hours:p.hours}:{}),...(p.addr?{addr:p.addr}:{})} } catch {}
     }
   }
 }
@@ -170,7 +170,7 @@ export function nearbyVenues(venues,loc,minutes,from,to){
   const who={loc,walk:minutes}
   return nearby(venues,from,to,who).slice(0,12).map(i=>{
     const p=venues.get(i)
-    return {i,name:p.name,osm:p.osm,walk:walk(loc,p),hours:windowHours(from,to)(p.hours)}
+    return {i,name:p.name,osm:p.osm,lat:p.lat,lon:p.lon,addr:p.addr,walk:walk(loc,p),hours:windowHours(from,to)(p.hours)}
   })
 }
 
@@ -318,7 +318,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
     if(i==null)return null
     const p=saved||venues.get(i)
     if(!p)return {i,name:'Venue unavailable',hours:'closed',walk:'–'}
-    return {i,name:p.name,osm:p.osm,walk:me.loc?walk(here(me),p):'–',
+    return {i,name:p.name,osm:p.osm,lat:p.lat,lon:p.lon,addr:p.addr,walk:me.loc?walk(here(me),p):'–',
       guestWalk:partner?.loc && me.loc?compare(walk(here(partner),p)-walk(here(me),p)):undefined,hours:windowHours(start,end)(p.hours)}
   }
   function view(x) {

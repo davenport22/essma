@@ -33,6 +33,8 @@ const profile={action:'profile',name:'Alex',job:'Artist',topics:'Art, tea',
   gender:'Woman',look:[0,1,2,3,false,true],loc:{lat:48.2085,lon:16.3731}}
 const post={action:'post',start:now+3600000,end:now+7200000,place:null}
 const origin='https://same-table.test'
+// True when a reply carries a person's location: any `loc`, or coordinates without a public OSM id.
+const personal=x=>JSON.stringify(x,(k,v)=>k==='loc' || (v && typeof v==='object' && ('lat' in v || 'lon' in v) && !v.osm)?'LEAK':v).includes('LEAK')
 // Software passkey, built like a phone's: ES256 key, DER signatures, signed client data.
 const enc=new TextEncoder()
 const b64=b=>Buffer.from(b).toString('base64url')
@@ -206,6 +208,12 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  ctx.snapshot=run('B')
  runInNewContext('state=snapshot;render();editFace()',ctx)
  assert.match(main.innerHTML,/Nearby places/)
+ // Map links point at the café's coordinates, so a chain opens the right branch.
+ assert.match(main.innerHTML,/google\.com\/maps\/search\/[^"/]+\/@\d+\.\d{5},\d+\.\d{5},19z"/)
+ // With a street address from OSM, Google gets name and street, which picks one branch of a chain.
+ assert.equal(runInNewContext('mapLink({name:"Aida",addr:"Wollzeile 28",lat:48.2079,lon:16.3776})',ctx),
+  'https://www.google.com/maps/search/?api=1&query=Aida%2C%20Wollzeile%2028%2C%20Wien')
+ assert.equal(runInNewContext('destination({name:"Aida",lat:48.2079,lon:16.3776})',ctx),'48.20790,16.37760')
  assert.match(main.innerHTML,/Choose a place/)
  assert.match(main.innerHTML,/hostGender/)
  assert.match(main.innerHTML,/Only people of my gender/)
@@ -218,6 +226,7 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  runInNewContext('page="plan";render()',ctx)
  assert.match(main.innerHTML,/Table set/)
  assert.match(main.innerHTML,/Look for A</)
+ assert.match(main.innerHTML,/maps\/dir\/\?api=1&destination=\d+\.\d{5}%2C\d+\.\d{5}&travelmode=walking/)
  assert.match(main.innerHTML,/Show my avatar/)
 })
 
@@ -296,7 +305,8 @@ test('Walking distance limits seats and location is never shared',()=>{
  run('B',{action:'settings',walk:20,loc:{lat:48.2050,lon:16.3600}})
  const seen=run('B')
  assert.equal(seen.seats.length,1)
- assert.ok(!JSON.stringify(seen).includes('48.2'))
+ assert.ok(!personal(seen))
+ assert.ok(personal({me:{loc:{lat:48.205,lon:16.36}}}) && personal({person:{lat:48.205,lon:16.36}}))
  assert.throws(()=>run('B',{action:'settings',walk:10,loc:{lat:52.5,lon:13.4}}))
 })
 test('A host can remove a guest: the seat reopens and the host gets a hidden point',()=>{
@@ -366,7 +376,7 @@ test('Imported venues use the overlap, both walking limits, public IDs and curre
   assert.equal(plan.place.hours,'open')
   assert.deepEqual(plan.options.map(v=>v.hours),['open','unknown'])
   assert.equal(plan.place.guestWalk,'same')
-  assert.doesNotMatch(JSON.stringify(plan),/"(lat|lon|loc)":/)
+  assert.ok(!personal(plan))
   replaceCatalogue(rows.slice().reverse())
   run('A',{action:'yes',id:plan.id})
   assert.equal(run('B',{action:'yes',id:plan.id}).plan.place.osm,'node/1')

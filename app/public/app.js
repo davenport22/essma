@@ -573,10 +573,17 @@ function historyPanel(){
 }
 // On a suggestion the server says only how the guest's walk compares with yours, never their minutes.
 const guestWalks={same:'similar walk',longer:'longer walk',shorter:'shorter walk'}
+// Google Maps opens the right branch of a chain: by name and street when OSM has the address,
+// otherwise by name at the café's coordinates (search) or at the exact point (directions).
+const located=v=>Number.isFinite(v?.lat) && Number.isFinite(v?.lon)
+const point=v=>v.lat.toFixed(5)+','+v.lon.toFixed(5)
+const mapLink=v=>v.addr ? 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v.name+', '+v.addr+', Wien') :
+ 'https://www.google.com/maps/search/'+encodeURIComponent(v.name)+'/@'+point(v)+',19z'
+const destination=v=>v.addr ? v.name+', '+v.addr+', Wien' : located(v) ? point(v) : v.name+', Wien'
 function details(v){
  const walks=Object.hasOwn(guestWalks,v.guestWalk??'') ? 'You ~'+v.walk+' min · Guest: '+guestWalks[v.guestWalk] : '~'+v.walk+' min walk'
  const hours={open:'Scheduled open',closed:'Unavailable',unknown:'Check hours'}
- return (v.osm && /^(node|way)\/\d+$/.test(v.osm)?'<a href="https://www.openstreetmap.org/'+v.osm+'" target="_blank" rel="noreferrer">Map ↗</a> · ':'')+walks+' · '+hours[v.hours]
+ return (located(v)?'<a href="'+mapLink(v)+'" target="_blank" rel="noreferrer">Map ↗</a> · ':'')+walks+' · '+hours[v.hours]
 }
 function place(x){
  return `<div class="place"><strong>${icon('pin')}${x.place?escapeText(x.place.name):'Place to be chosen'}</strong><p>${x.place?details(x.place)+' · ':''}${when(x)}</p></div>`
@@ -645,8 +652,8 @@ function planView(x){
   main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`+historyPanel()
   return
  }
- // Walking directions in Google Maps (app or web) by the place's name; OpenStreetMap as an alternative.
- const map=`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.place.name+', Wien')}&travelmode=walking`
+ // Walking directions in Google Maps (app or web) to this exact café; OpenStreetMap as an alternative.
+ const map=`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination(x.place))}&travelmode=walking`
  main.innerHTML=`<div class="narrow stack">${banner()}<div class="ticket arrive"><h2>Table set</h2>
  <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">SET</div><div class="avatar">${face(x.person.look)}</div></div>
  <p>You and ${escapeText(x.person.name)}</p>${place(x)}</div>

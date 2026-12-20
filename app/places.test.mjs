@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {handleApi,store,sqliteDb} from './api.mjs'
-import {tilesFor,nominatim,fetchNearby,fetchMissing,mapStatus,memoryGate} from './live-places.mjs'
+import {tilesFor,nominatim,fetchNearby,fetchMissing,mapStatus,memoryGate,parse} from './live-places.mjs'
 import {initial} from './model.mjs'
 import {windowHours} from './hours.mjs'
 
@@ -139,4 +139,12 @@ test('The importer refuses an unsorted extract',async()=>{
   writeFileSync(file,wrap('OSMHeader',field(4,Buffer.from('OsmSchema-V0.6')),7))
   assert.throws(()=>extract(file),/compression/)
  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Places keep the OSM street address only when both street and number are known',()=>{
+  const [full,partial]=parse({elements:[
+    {type:'node',id:1,lat:48.2079,lon:16.3776,tags:{amenity:'cafe',name:'Aida','addr:street':'Wollzeile','addr:housenumber':'28'}},
+    {type:'node',id:2,lat:48.2,lon:16.37,tags:{amenity:'cafe',name:'Aida','addr:street':'Wollzeile'}}]})
+  assert.equal(full.addr,'Wollzeile 28')
+  assert.equal(partial.addr,undefined)
 })

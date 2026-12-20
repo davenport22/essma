@@ -27,12 +27,15 @@ export function query(tiles) {
     .map(v=>v.toFixed(4)).join(',')
   return `[out:json][timeout:9];nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|canteen)$"]["name"]["access"!~"^(private|no)$"](${box});out tags center 5000;`
 }
+// Street and house number, so a map link finds the exact branch of a chain.
+const street=(road,number)=>road && number ? {addr:String(road).trim().slice(0,60)+' '+String(number).trim().slice(0,12)} : {}
 export function parse(json) {
   return (json.elements||[]).filter(e=>(e.type==='node'||e.type==='way') && e.tags?.name).map(e=>({
     name:String(e.tags.name).trim().slice(0,80),
     lat:e.lat??e.center?.lat, lon:e.lon??e.center?.lon,
     osm:e.type+'/'+e.id, kind:e.tags.amenity,
-    ...(e.tags.opening_hours?{hours:String(e.tags.opening_hours).slice(0,200)}:{})
+    ...(e.tags.opening_hours?{hours:String(e.tags.opening_hours).slice(0,200)}:{}),
+    ...street(e.tags['addr:street'],e.tags['addr:housenumber'])
   })).filter(p=>p.name && Number.isFinite(p.lat) && Number.isFinite(p.lon))
 }
 
@@ -64,14 +67,14 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
   for(const amenity of ['cafe','restaurant']) {
     if(amenity!=='cafe') await pause(1100)
     try {
-      const res=await get(`${nominatim}?format=jsonv2&amenity=${amenity}&viewbox=${box}&bounded=1&limit=40&extratags=1`,
+      const res=await get(`${nominatim}?format=jsonv2&amenity=${amenity}&viewbox=${box}&bounded=1&limit=40&extratags=1&addressdetails=1`,
         {headers:agent,signal:AbortSignal.timeout(10000)})
       if(!res.ok) continue
       for(const x of await res.json()) {
         if(!['node','way'].includes(x.osm_type) || !String(x.name??'').trim()) continue
         const hours=x.extratags?.opening_hours
         rows.push({name:String(x.name).trim().slice(0,80),lat:Number(x.lat),lon:Number(x.lon),osm:x.osm_type+'/'+x.osm_id,
-          kind:x.type,...(hours?{hours:String(hours).slice(0,200)}:{})})
+          kind:x.type,...(hours?{hours:String(hours).slice(0,200)}:{}),...street(x.address?.road,x.address?.house_number)})
       }
     } catch {}
   }
