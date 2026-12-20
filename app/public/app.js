@@ -46,11 +46,15 @@ async function allowNotes(){
  await Notification.requestPermission()
  render()
 }
+// Each notice can be dismissed for good on this device (stored per notice).
 function banner(){
- if(globalThis.STATIC_SITE)return '<p class="notice">Local testing only</p>'
- if(!installed)return `<p class="notice">Keep this page open for updates. <button class="link" data-action="install">How to install</button></p>`
- if(canNotify() && Notification.permission==='default')return `<p class="notice">Get a note when someone says yes, joins your table, and 15 minutes before you meet. <button class="link" data-action="notes">Turn on notifications</button></p>`
- return ''
+ const demo=!!globalThis.STATIC_SITE
+ const [key,html]=[
+  [demo,'demo','Local testing only'],
+  [!demo && !installed,'install','Keep this page open for updates. <button class="link" data-action="install">How to install</button>'],
+  [!demo && canNotify() && Notification.permission==='default','notes','Get a note when someone says yes, joins your table, and 15 minutes before you meet. <button class="link" data-action="notes">Turn on notifications</button>']
+ ].find(([show,key])=>show && !store.getItem('hide-'+key))?.slice(1)||[]
+ return key?`<p class="notice"><span>${html}</span><button class="link close" aria-label="Dismiss" data-action="hide-banner" data-key="${key}">✕</button></p>`:''
 }
 function note(title,body){
  if(!canNotify() || Notification.permission!=='granted')return
@@ -319,7 +323,7 @@ async function deleteAccount(){
 }
 // R4: only meet people of my own gender. Remembered from the last seat or search.
 let same=false
-let joining=true,joinMethod='password',guestLocation=null,guestWalk=10,guestSearch=0
+let joining=true,joinMethod=hasPasskeys()?'passkey':'password',guestLocation=null,guestWalk=10,guestSearch=0
 // Guest browsing returns public OSM venues only. Keep the rounded fix in this tab.
 function findNearby(){
  const ticket=++guestSearch
@@ -363,7 +367,8 @@ async function guestPlaces(attempt=0){
   <small>${when({start,end})} · Vienna</small>
   ${result.nearby.slice(0,5).map(v=>`<div class="spot-row"><strong>${escapeText(v.name)}</strong><small>${details(v)}</small></div>`).join('')}
   ${status?`<small>${status}</small>`:''}
-  ${loading?'':`<button data-action="guest-places">Refresh places</button>`}`
+  ${loading?'':`<button data-action="guest-places">Refresh places</button>`}
+  <small>Create an account to open or join a table here.</small>`
   if(loading)setTimeout(()=>{if(current())guestPlaces(attempt+1)},3500)
  }catch(e){if(current())box.textContent=e.name==='Error'?e.message:'Couldn’t load places. Try again.'}
 }
@@ -380,7 +385,7 @@ const methodNames={password:'Password',passkey:'Passkey',google:'Google'}
 function joinForm(){
  const methods=['password',...(hasPasskeys()?['passkey']:[]),...(state.googleLogin?['google']:[])]
  if(!methods.includes(joinMethod))joinMethod='password'
- const tabs=methods.length>1?`<div class="tabs days">${methods.map(m=>`<button type="button" aria-pressed="${m===joinMethod}" data-action="join-method" data-method="${m}">${methodNames[m]}</button>`).join('')}</div>`:''
+ const tabs=methods.length>1?`<div class="tabs days" role="group" aria-label="Sign-in method">${methods.map(m=>`<button type="button" aria-pressed="${m===joinMethod}" data-action="join-method" data-method="${m}">${methodNames[m]}</button>`).join('')}</div>`:''
  if(joinMethod==='google')return tabs+'<p>Use your Google account. Same Table only receives your email address.</p>'+googleButton()
  const mail=state.emailLogin,password=joinMethod==='password'
  return tabs+`<form class="stack" id="join">
@@ -390,7 +395,7 @@ function joinForm(){
  ${password?'<label>Password<input name="password" type="password" required minlength="12" maxlength="200" autocomplete="new-password"></label><small class="hint">At least 12 characters.</small>':''}
  ${mail?codeField:''}
  <button class="primary">${mail?'Send code →':password?'Create account':icon('key')+' Create account with passkey'}</button>
- <small>${mail?'We email you a 6-digit code to confirm the address.':password?'We can’t reset passwords yet. Add a passkey later as a backup.':'No password. Your phone signs you in with Face ID, fingerprint or screen lock.'}</small></form>`
+ <small>${mail?'We email you a 6-digit code to confirm the address.':password?'No email reset yet — add a passkey as a backup.':'No password. Your phone signs you in with Face ID, fingerprint or screen lock.'}</small></form>`
 }
 function signInForm(){
  const others=hasPasskeys()||state.googleLogin
@@ -408,8 +413,13 @@ function signIn(){
  <section class="discover stack">
  <h1>One meal,<br><em>two seats.</em></h1>
  <p>Find a café in Vienna and someone nearby to share a meal with.</p>
- <button class="primary" type="button" id="guestGPS" data-action="find-nearby">${icon('pin')} Use my location</button>
+ <button class="secondary" type="button" id="guestGPS" data-action="find-nearby">${icon('pin')} Preview cafés near me</button>
  <small>Browse places without an account. We round your location to about 100 metres. Other diners never see it.</small>
+ <ol class="how">
+ <li>Pick a time today or tomorrow.</li>
+ <li>Join an open seat nearby, or we find one person free at the same time.</li>
+ <li>Both say yes and meet at a public café.</li></ol>
+ <p class="trust">Conversation, not dating · Drawn avatars, no photos or ratings · Optional same-gender filter</p>
  <div id="guestPlaces" class="stack" role="status"></div>
  </section>
  <div class="stack panel account-access">
@@ -457,6 +467,7 @@ function profile(){page='profile';render()}
 function home(){page='home';render()}
 function myTable(){page='plan';render()}
 function render(){
+ $('body').className=state.signedOut?'landing':''
  showLabel()
  $('nav').hidden=!state.me
  if(state.signedOut)return signIn()
@@ -475,7 +486,7 @@ function render(){
   <label>Your gender<select name="gender" required><option value="">Choose one</option>${['Woman','Man','Nonbinary'].map(g=>`<option ${g===p.gender?'selected':''}>${g}</option>`).join('')}</select></label>
   ${globalThis.STATIC_SITE?'<small>Demo changes stay in this browser.</small>':''}
   <button class="primary">${p.name?'Save changes':'Find a table →'}</button>${p.name?'<button type="button" data-action="install">Install guide</button>':''}${globalThis.STATIC_SITE?'':'<button type="button" class="link" data-action="sign-out">Sign out</button>'}</form>
-  ${p.name && !globalThis.STATIC_SITE?`<div class="panel narrow stack" id="account"></div>
+  ${p.name && !globalThis.STATIC_SITE?`<div class="panel narrow stack" id="account"><h2>${icon('key')} Sign-in</h2><p class="loading">Loading sign-in options…</p></div>
   <div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Same Table holds about you, or delete your account.</p>
   <button type="button" data-action="download-data">Download my data</button>
   <button type="button" data-action="delete-account" ${danger}>Delete account</button></div>`:''}`
@@ -501,22 +512,26 @@ function render(){
  const seats=state.seats.filter(x=>!same||x.person.sameGender)
  const plan=state.plan
  const left=plan?`<div class="panel stack"><h2>${icon(marks[plan.status])} ${titles[plan.status]}</h2>${place(plan)}<p>You have a plan. Cancel it on My table to make a new one or join a seat.</p><button class="primary" data-action="plans">Go to my table →</button></div>`:''
- main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}${endedCard()}
- <div class="layout">${left}<div class="panel stack" ${plan?'hidden':''}><h2>${icon('time')} Your time</h2>
- <div class="split days">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" data-action="day" data-day="${d}">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
- <div class="split"><label>From<select class="time" data-action="from">${times(clock(start))}</select></label><label>Until<select class="time" data-action="until">${times(clock(end))}</select></label></div>
- <small>Vienna time · Allow at least 30 minutes.</small>
+ const gpsOn=!locating && store.getItem('gps')==='on'
+ // When & where: one compact bar above both columns (hidden while a plan is under way, as before).
+ const bar=plan?'':`<section class="panel bar" aria-label="When and where">
+ <div class="split days" role="group" aria-label="Day">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" data-action="day" data-day="${d}">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
+ <label>From<select class="time" data-action="from">${times(clock(start))}</select></label><label>Until<select class="time" data-action="until">${times(clock(end))}</select></label>
  <label>Walking distance<select data-action="walk">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
- <button data-action="locate">${icon('pin')} Use my location</button>
- <small role="status">${gpsMessage||'Walking times are estimates. Your location stays hidden from other diners.'}</small>
+ <div class="facts">${gpsOn?`<span class="gps"><i class="live"></i>Location on · <button class="link" data-action="locate">Update</button></span>`:`<button data-action="locate" ${locating?'disabled':''}>${icon('pin')} Use my location</button>`}
  ${genderField('hostGender')}
  <label class="check"><input type="checkbox" ${same?'checked':''} data-action="same">Only people of my gender</label>
- <button class="primary" data-action="open-seat">Choose a place →</button>
-  <button class="choice" data-action="find-someone"><b>Find someone · I pick the café →</b><small>We look for one person free at this time. Then you choose from 3 cafés near you both.</small></button>
- <button class="choice" data-action="choose-for-us"><b>Choose for us →</b><small>We look for one person and choose the café for you both.</small></button>
- <small>Choose a place now or find someone first and decide together.</small></div>
- <div class="stack side"><div class="row"><h2>Open seats</h2>${plan||!seats.length?'':'<button data-action="open-seat">＋ Open a seat</button>'}</div>
- ${seats.map(x=>`<article class="stack">${person(x.person)}${place(x)}${x.late?'<small>Joining after the start is OK.</small>':''}<div class="row">${block(x)}${plan?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<article class="stack"><h3>No open seats within ${reach} min</h3><p>Be the first: open a seat and someone nearby can join you.</p><button class="primary" data-action="open-seat">Open a seat</button></article>`}${plan?'':nearbyPanel()}</div></div>${feedback()}`
+ ${gpsMessage?`<small role="status">${gpsMessage}</small>`:''}</div></section>`
+ const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Get matched</h2><p>We find one person free at this time near you.</p>
+ <fieldset class="stack"><legend>Who picks the café?</legend>${[[true,'I pick from 3 cafés near us both'],[false,'Choose for us']].map(([value,text])=>
+  `<label class="cafe"><input type="radio" name="pick" value="${value}" data-action="pick" ${value===pickCafe?'checked':''}>${text}</label>`).join('')}</fieldset>
+ <button class="primary" data-action="find-someone">Find someone · ${clock(start)}–${clock(end)} →</button>
+ <ol class="flow"><li>${icon('find')}We look for one person free ${clock(start)}–${clock(end)} within ${reach} min.</li><li>${icon('check')}You both say yes.</li><li>${icon('coffee')}You meet at the café.</li></ol></section>`
+ const empty=`No open seats within ${reach} min yet.${plan?'':' Open one at a café below.'}`
+ const tables=`<section class="panel stack tables"><h2>${icon('coffee')} Tables & cafés nearby</h2>
+ ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<p class="empty">${empty}</p>`}${plan?'':nearbyPanel()}</section>`
+ main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}${endedCard()}
+ ${bar}<div class="layout${seats.length?' seats':''}">${left}${match}${tables}</div>${feedback()}`
 }
 // Quarter-hour choices in 24-hour Vienna time; a value off the grid stays selectable.
 function times(chosen){
@@ -524,9 +539,13 @@ function times(chosen){
  if(!all.includes(chosen))all.push(chosen),all.sort()
  return all.map(t=>`<option ${t===chosen?'selected':''}>${t}</option>`).join('')
 }
+// One line "Your gender: Man · Change"; Change reveals the select in place (R4: editable before posting).
+let editGender=false,pickCafe=true
 function genderField(id){
- return `<label>Your gender<select id="${id}" data-action="gender">${['Woman','Man','Nonbinary'].map(g=>`<option ${g===state.me.gender?'selected':''}>${g}</option>`).join('')}</select></label>`
+ return `<span class="gender" ${editGender?'hidden':''}>Your gender: <b>${escapeText(state.me.gender||'')}</b> · <button class="link" data-action="edit-gender">Change</button></span>
+ <label class="gender" ${editGender?'':'hidden'}>Your gender<select id="${id}" data-action="gender">${['Woman','Man','Nonbinary'].map(g=>`<option ${g===state.me.gender?'selected':''}>${g}</option>`).join('')}</select></label>`
 }
+function showGender(){editGender=true;render();$('#hostGender')?.focus()}
 function settings(change){
  return request('settings',{walk:state.me.walk,...change})
 }
@@ -574,11 +593,11 @@ function nearbyPanel(){
  const current=state.window?.[0]===start && state.window?.[1]===end
  const rows=current?state.nearby:[]
  const message=locating?'Waiting for GPS…':!current?'Refresh to see places for this time.':state.mapStatus==='loading'?'Loading nearby places…':state.mapStatus==='outside'?'Places are only available in Vienna.':state.mapStatus==='unavailable'?'Map service unavailable. Try again in 90 seconds.':rows.length?'':'No places found for this time. Try a longer walk or another time.'
- return `<article class="stack" id="nearby"><h2>Nearby places</h2><small>Cafés & restaurants within ${state.me.walk} min · OpenStreetMap</small>
+ return `<div class="stack" id="nearby"><div><h3>Cafés nearby</h3><small>Cafés & restaurants within ${state.me.walk} min · OpenStreetMap</small></div>
  ${message?`<small role="status">${message}</small>`:''}
  ${locating?'':rows.slice(0,3).map(v=>`<div class="row venue"><div><strong>${escapeText(v.name)}</strong><br><small>${details(v)}</small></div><button data-action="open-seat" data-venue="${v.i}">Open here</button></div>`).join('')}
- ${rows.length>3?'<button data-action="open-seat">See all nearby places</button>':''}
- ${!locating && message?'<button data-action="refresh">Refresh places</button>':''}</article>`
+ ${!locating && rows.length?'<button data-action="open-seat">Choose from all nearby cafés →</button>':''}
+ ${!locating && message?'<button data-action="refresh">Refresh places</button>':''}</div>`
 }
 // Without the real location the app cannot show anything nearby: one simple screen.
 function whereView(){
@@ -640,13 +659,14 @@ const destination=v=>v.addr ? v.name+', '+v.addr+', Wien' : located(v) ? point(v
 function details(v){
  const walks=Object.hasOwn(guestWalks,v.guestWalk??'') ? 'You ~'+v.walk+' min · Guest: '+guestWalks[v.guestWalk] : '~'+v.walk+' min walk'
  const hours={open:'Scheduled open',closed:'Unavailable',unknown:'Check hours'}
- return (located(v)?'<a href="'+mapLink(v)+'" target="_blank" rel="noreferrer">Map ↗</a> · ':'')+walks+' · '+hours[v.hours]
+ // Separate chips: a line breaks only between them, never inside one.
+ return [located(v)?'<a href="'+mapLink(v)+'" target="_blank" rel="noreferrer">Map ↗</a>':'',walks,hours[v.hours]].filter(Boolean).map(t=>'<span class="chip">'+t+'</span>').join(' ')
 }
 function place(x){
  return `<div class="place"><strong>${icon('pin')}${x.place?escapeText(x.place.name):'Place to be chosen'}</strong><p>${x.place?details(x.place)+' · ':''}${when(x)}</p></div>`
 }
 function picker(list){
- return `<div class="stack" role="radiogroup" aria-label="Public place">${list.map((v,i)=>`<label class="cafe"><input type="radio" name="venue" value="${v.i}" ${i?'':'checked'}>${escapeText(v.name)}<small>${details(v)}</small></label>`).join('')}</div>`
+ return `<div class="stack venues" role="radiogroup" aria-label="Public place">${list.map((v,i)=>`<label class="cafe"><input type="radio" name="venue" value="${v.i}" ${i?'':'checked'}>${escapeText(v.name)}<small>${details(v)}</small></label>`).join('')}</div>`
 }
 const venue=()=>Number(document.querySelector('[name=venue]:checked')?.value)
 async function openSeat(preferred){
@@ -671,7 +691,7 @@ async function openSeat(preferred){
 const marks={open:'coffee',waiting:'find',proposal:'magic',confirmed:'check'}
 const steps={open:['Table created','Waiting for a guest','Table set'],waiting:['Search started','Finding someone nearby','Table set'],proposal:['Found someone','Both say yes','Table set']}
 function progress(status){
- return `<ol class="steps">${steps[status].map((t,i)=>`<li${i===1?' aria-current="step"':''}>${icon(['check','time','coffee'][i])}${t}</li>`).join('')}</ol>`
+ return `<ol class="how">${steps[status].map((t,i)=>`<li${i===1?' aria-current="step"':''}>${icon(['check','time','coffee'][i])}${t}</li>`).join('')}</ol>`
 }
 // You, then the seat across: empty until someone joins, greyed out until they say yes.
 function seatPair(x){
@@ -755,8 +775,9 @@ const clicks={
  'sign-out':()=>{if(confirm('Sign out of Same Table on this device?'))request('logout')},
  day:el=>setDay(el.dataset.day),locate:()=>locate(),
  'open-seat':el=>openSeat(el.dataset.venue===undefined?undefined:Number(el.dataset.venue)),
- 'find-someone':()=>post(null,true),'choose-for-us':()=>post(null,false),
- 'change-gender':()=>{dlg.close();$('#hostGender').focus()},'post-here':()=>post(venue(),false,$('#late').checked),
+ 'find-someone':()=>post(null,pickCafe),'edit-gender':()=>showGender(),
+ 'hide-banner':el=>{store.setItem('hide-'+el.dataset.key,'1');render()},
+ 'change-gender':()=>{dlg.close();showGender()},'post-here':()=>post(venue(),false,$('#late').checked),
  'pick-now':el=>pickNow(el.dataset.id,Number(el.dataset.from),Number(el.dataset.to)),
  switch:el=>switchToSeat(el.dataset.id,Number(el.dataset.from),Number(el.dataset.to)),
  join:el=>act('join',el.dataset.id,{same}),
@@ -773,7 +794,8 @@ const clicks={
 const changes={
  'guest-walk':el=>{guestWalk=Number(el.value);guestPlaces()},
  from:el=>setTime(el,0),until:el=>setTime(el,1),
- walk:el=>settings({walk:Number(el.value)}),gender:el=>settings({gender:el.value}),
+ walk:el=>settings({walk:Number(el.value)}),gender:el=>{editGender=false;settings({gender:el.value})},
+ pick:el=>{pickCafe=el.value==='true'},
  same:el=>{same=el.checked;render()},glasses:el=>chooseFeature(4,el.checked)
 }
 for(const [type,table] of [['click',clicks],['change',changes]])

@@ -207,15 +207,23 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  const {id}=run('A',{...post,place:5}).plan
  ctx.snapshot=run('B')
  runInNewContext('state=snapshot;render();editFace()',ctx)
- assert.match(main.innerHTML,/Nearby places/)
+ assert.match(main.innerHTML,/Tables & cafés nearby/)
+ assert.match(main.innerHTML,/Cafés nearby/)
  // Map links point at the café's coordinates, so a chain opens the right branch.
  assert.match(main.innerHTML,/google\.com\/maps\/search\/[^"/]+\/@\d+\.\d{5},\d+\.\d{5},19z"/)
  // With a street address from OSM, Google gets name and street, which picks one branch of a chain.
  assert.equal(runInNewContext('mapLink({name:"Aida",addr:"Wollzeile 28",lat:48.2079,lon:16.3776})',ctx),
   'https://www.google.com/maps/search/?api=1&query=Aida%2C%20Wollzeile%2028%2C%20Wien')
  assert.equal(runInNewContext('destination({name:"Aida",lat:48.2079,lon:16.3776})',ctx),'48.20790,16.37760')
- assert.match(main.innerHTML,/Choose a place/)
- assert.match(main.innerHTML,/hostGender/)
+ runInNewContext('state.window=[start,end];render()',ctx)
+ assert.match(main.innerHTML,/Open here<\/button>/)
+ assert.match(main.innerHTML,/Choose from all nearby cafés →/)
+ assert.doesNotMatch(main.innerHTML,/＋ Open a seat|Choose a place/)
+ // R4: gender stays editable on the home screen before posting (select revealed by Change).
+ assert.match(main.innerHTML,/Your gender: <b>\w+<\/b> · <button class="link" data-action="edit-gender">Change/)
+ assert.match(main.innerHTML,/<select id="hostGender" data-action="gender">/)
+ assert.match(main.innerHTML,/data-action="find-someone">Find someone · \d\d:\d\d–\d\d:\d\d →/)
+ assert.equal(main.innerHTML.match(/class="primary"/g).length,1+(main.innerHTML.match(/>Join →/g)||[]).length)
  assert.match(main.innerHTML,/Only people of my gender/)
  assert.match(main.innerHTML,/Join →/)
  assert.match(querySelector('#preview').innerHTML,/<svg/)
@@ -940,7 +948,7 @@ test('The live entry offers GPS before signup and omits the walkthrough',async()
  for(const file of ['ui.js','app.js'])runInNewContext(readFileSync(new URL('./public/'+file,import.meta.url),'utf8'),ctx)
  await new Promise(resolve=>setImmediate(resolve))
  const entry=querySelector('main').innerHTML
- assert.match(entry,/Use my location/)
+ assert.match(entry,/Preview cafés near me/)
  assert.doesNotMatch(entry,/Try the demo|Sample|pilot/i)
  assert.equal(actions.length,1)
  runInNewContext('findNearby()',ctx)
