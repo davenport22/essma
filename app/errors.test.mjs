@@ -7,7 +7,8 @@ const now=Date.parse('2026-12-12T10:00Z')
 // Captures console.error lines while f runs.
 async function logged(f){
  const lines=[],error=console.error
- console.error=(...a)=>lines.push(a)
+ // Node 22 prints its "SQLite is experimental" warning through console.error: not an app log.
+ console.error=(...a)=>{if(!/ExperimentalWarning/.test(String(a[0])))lines.push(a)}
  try{await f()}finally{console.error=error}
  return lines
 }

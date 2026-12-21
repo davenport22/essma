@@ -12,5 +12,5 @@ node --test 'app/*.test.mjs'
 out=$(mktemp -d)
 trap 'rm -rf "$out" "$out.zip"' EXIT
 sh app/package-pages.sh "$out" >/dev/null
-wrangler pages deploy "$out" --project-name same-table --branch main --no-bundle \
+wrangler pages deploy "$out" --project-name "${PAGES_PROJECT:-sametable}" --branch main --no-bundle \
   --commit-hash "$(git rev-parse HEAD)" --commit-message "$(git log -1 --format=%s)"

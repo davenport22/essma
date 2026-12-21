@@ -26,21 +26,18 @@ database and invokes the HTTP handler without opening a network socket.
 
 ## Production
 
-[The public app](https://same-table-90w.pages.dev/) runs on Cloudflare Pages.
+The app runs on Cloudflare Pages (free plan) with a D1 database. Step-by-step setup on your
+own Cloudflare account: [DEPLOY.md](../DEPLOY.md). With the Git setup, every push to `main`
+deploys by itself after the tests pass.
+
 Visitors can check their area without registering. The browser requests location
 only after a tap, rounds the fix and sends it to the API. Only a coarse area goes
 to the map service. An anonymous search returns venue information only.
-A Same Table account is required to share a seat or plan. The old demo URL redirects
-to the live site. The QR code on the start page (`app-qr.svg`) opens the app at https://same-table-90w.pages.dev/.
+A Same Table account is required to share a seat or plan. The QR code on the start page
+(`app-qr.svg`) must point to the live address; regenerate it when the address changes (DEPLOY.md).
 
-Deploy with `sh app/deploy-pages.sh` from the repository root (needs `brew install esbuild`
-and `wrangler login`). It refuses uncommitted changes, runs the tests, builds the package with
-`app/package-pages.sh` and uploads it to the production Pages project `same-table`. The zip it
-also builds can be uploaded in the dashboard instead. A GitHub push alone does not deploy. The package includes a single Worker for /api
-and /api/google. DB is the preferred database binding. The production project binds the D1
-database `same-table-waitlist` as WAITLIST (named after the retired waiting list), used when DB
-is absent. Preserve the existing database when redeploying. Changing DB without migrating
-accounts will hide previous data.
+`sh app/deploy-pages.sh` is the manual alternative (needs esbuild and `wrangler login`): it
+uploads a package to the Pages project named in `PAGES_PROJECT` (default `sametable`).
 
 ## Alternative Pages setup with Git integration
 
@@ -157,7 +154,7 @@ When something breaks in a browser, the app sends a short report: the error mess
 the page path (never its query) and the browser name; at most 5 different errors per page load, and the
 server logs at most 20 an hour per address. When the API itself fails it logs the action name and the error,
 never what was sent. Online, both appear in Cloudflare's real-time logs:
-`wrangler pages deployment tail --project-name same-table --environment production`. Locally they print in
+`wrangler pages deployment tail --project-name sametable --environment production`. Locally they print in
 the server terminal. Nothing is stored.
 
 ## Location, offline and updates

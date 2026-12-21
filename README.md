@@ -21,11 +21,11 @@ You are free for lunch between 13:00 and 14:00. You say so in the app. It finds 
 
 ## Try it
 
-[Open Same Table](https://same-table-90w.pages.dev/). Share your location to browse nearby
+Open Same Table on its Cloudflare address (see [DEPLOY.md](DEPLOY.md)). Share your location to browse nearby
 OpenStreetMap venues before signing up. Use a Same Table account to join or offer a seat.
 The live app has no preloaded places, sample diners or city-centre starting point.
 To open it on a phone, scan the QR code at the bottom of any page (tap it to enlarge).
-Cloudflare Pages is deployed manually with `sh app/deploy-pages.sh`. See [the deployment guide](app/README.md).
+Deployment on your own Cloudflare account: [DEPLOY.md](DEPLOY.md).
 
 ## First test
 

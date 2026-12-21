@@ -461,7 +461,7 @@ function goHome(){
 // Large QR code, easy to scan from another phone.
 function showQR(){
  modal('Scan to open Same Table',`<img class="qr-large" src="app-qr.svg" alt="QR code that opens Same Table">
- <p>Point a phone camera at the code. It opens <b>same-table-90w.pages.dev</b>.</p>`)
+ <p>Point a phone camera at the code. It opens <b>${escapeText(location.host)}</b>.</p>`)
 }
 // Profile page tabs: Profile (what others see) or Settings (only you); remembered for the session.
 let profileTab='profile'
