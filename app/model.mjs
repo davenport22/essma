@@ -223,7 +223,8 @@ function match(s,now,venues,viewer) {
     }
     if(!best) continue
     const {a,b,options,start,end}=best
-    const picker=a.pick ? a.host : b.pick ? b.host : null
+    // The app always picks the place for a match: the nearest café that suits both (R10).
+    const picker=null
     a.status=b.status='paired'
     s.meals.push({id:crypto.randomUUID(),host:a.host,guest:b.host,picker,options,start,end,
       place:picker ? null : options[0], yes:[],status:'proposal',messages:[],sources:[a.id,b.id]})
@@ -329,7 +330,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         check(place===null || available(venues,place,start,end,me),'Choose a café within your walk and opening hours.')
         check(place!==null || closes({start,end})>now,'Allow more than 15 minutes for replies.')
         me.same=!!q.same
-        meals.push({id:crypto.randomUUID(),host:id,posted:now,start,end,place,pick:!!q.pick,
+        meals.push({id:crypto.randomUUID(),host:id,posted:now,start,end,place,pick:false,
           late:!!q.late,status:place===null?'waiting':'open',messages:[]})
         break
       }
@@ -356,10 +357,6 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         break
       case 'yes':
         check(mine && m.status==='proposal' && !m.yes.includes(id))
-        if(m.picker && !m.yes.length) {
-          check(id===m.picker && m.options.includes(q.place))
-          m.place=q.place
-        }
         check(available(venues,m.place,m.start,m.end,users[m.host],users[m.guest]),'Venue unavailable. Choose another plan.')
         m.saved=venues.get(m.place)
         m.yes.push(id)

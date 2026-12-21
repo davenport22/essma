@@ -76,15 +76,14 @@ function setup(){
   return run
 }
 
-test('Both people must confirm, picker first',()=>{
+test('The app picks the café and both people must confirm',()=>{
  const run=setup()
  run('A',post)
- const {id,options}=run('B',{...post,pick:true}).plan
- assert.equal(options.length,3)
- assert.throws(()=>run('A',{action:'yes',id}))
- assert.throws(()=>run('B',{action:'yes',id,place:9}))
- assert.equal(run('B',{action:'yes',id,place:options[1].i}).plan.status,'proposal')
- assert.equal(run('A').plan.place.name,options[1].name)
+ const {id,place}=run('B',{...post,pick:true}).plan
+ assert.ok(place?.name)
+ assert.equal(run('A').plan.pick,false)
+ assert.equal(run('B',{action:'yes',id,place:9}).plan.place.name,place.name)
+ assert.equal(run('B').plan.status,'proposal')
  assert.equal(run('A',{action:'yes',id}).plan.status,'confirmed')
  assert.throws(()=>run('C',{action:'message',id,code:1}))
  assert.throws(()=>run('A',{action:'message',id,code:9}))
@@ -93,11 +92,11 @@ test('Both people must confirm, picker first',()=>{
  run('A',{action:'feedback',id,code:2,note:'private'},post.end)
  assert.ok(!JSON.stringify(run('B',undefined,post.end)).includes('private'))
 })
-test('First picker wins and a skipped pair is not immediately rematched',()=>{
+test('Nobody picks by hand, and a skipped pair is not immediately rematched',()=>{
  const run=setup()
  run('A',{...post,pick:true})
  const {id}=run('B',{...post,pick:true}).plan
- assert.ok(run('A').plan.pick)
+ assert.ok(!run('A').plan.pick && !run('B').plan.pick)
  run('B',{action:'skip',id})
  assert.equal(run('A').plan.status,'waiting')
  run('C',post)

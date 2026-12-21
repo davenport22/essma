@@ -11,17 +11,14 @@ Status: 2026-12-12. Derived from the decisions in [concept-first-thoughts.md](co
 ## Posting free time
 - **R5** A user posts a free **time window** for **today or tomorrow** (e.g. 13:00–14:00). Any time of day is allowed.
 - **R6** The app uses the device location only to search nearby. **The walking distance is adjustable** (5 / 10 / 15 / 20 min, default 10). Other users never see a user's exact location.
-- **R7** When posting, the user chooses "I pick the place" or "Plan it for me".
+- **R7** When searching for someone, the app always picks the place (decided 2026-12-15: no "I pick the place" option). Only someone who opens a seat chooses the café.
 - **R8** Every meal is **one-on-one** (two people).
 
 ## Matching
 - **R9** The app suggests **one** person nearby whose time window overlaps.
-- **R10** Exactly one person picks the place:
-  - I pick + Plan it for me → I pick
-  - both want to pick → whoever posted first
-  - both "Plan it for me" → the app picks
-- **R11** The picker sees the person and **3 real public places** near both, with walking time for each, picks one and says yes.
-- **R12** The other person then gets the finished plan (person, place, time) and says yes or no.
+- **R10** The app picks the place: the real public place that suits both best (open at that time, shortest walk for both).
+- **R11** (dropped 2026-12-15: no manual choice among 3 places.)
+- **R12** Both people get the finished plan (person, place, time) and each says yes or no.
 - **R13** The meal is confirmed only when **both** said yes.
 - **R14** "Not this time" looks for the next person **3 times per user per day**; after that it only ends the suggestion. A "no" counts toward the skips of the person who said it.
 - **R15** The other person can answer **until 15 minutes before the meal starts** (and only while the place is open at that time). Until then nobody else is proposed for that picker. After that the suggestion expires and the picker gets the next one.

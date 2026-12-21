@@ -541,10 +541,8 @@ function render(){
  <label class="check"><input type="checkbox" ${same?'checked':''} data-action="same">Only people of my gender</label>
  ${gpsMessage?`<small role="status">${gpsMessage}</small>`:''}</div></section>`
  const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Find company</h2><p>We find one person free at this time near you.</p>${foodLine()}
- <fieldset class="stack"><legend>Who picks the café?</legend>${[[true,'I pick · 3 cafés near us both'],[false,'The app picks · closest café for us both']].map(([value,text])=>
-  `<label class="cafe"><input type="radio" name="pick" value="${value}" data-action="pick" ${value===pickCafe?'checked':''}>${text}</label>`).join('')}</fieldset>
  <button class="primary" data-action="find-someone">Find someone · ${clock(start)}–${clock(end)} →</button>
- <ol class="flow"><li>${icon('find')}We look for one person free ${clock(start)}–${clock(end)} within ${reach} min.</li><li>${icon('check')}You both say yes.</li><li>${icon('coffee')}You meet at the café.</li></ol></section>`
+ <ol class="flow"><li>${icon('find')}We look for one person free ${clock(start)}–${clock(end)} within ${reach} min.</li><li>${icon('check')}We pick a café near you both, and you both say yes.</li><li>${icon('coffee')}You meet at the café.</li></ol></section>`
  const empty=`No open seats within ${reach} min yet.${plan?'':' Open one at a café below.'}`
  const tables=`<section class="panel stack tables"><h2>${icon('coffee')} Tables & cafés nearby</h2>
  ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan&&plan.status!=='waiting'?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<p class="empty">${empty}</p>`}${plan?'':nearbyPanel()}</section>`
@@ -558,7 +556,7 @@ function times(chosen){
  return all.map(t=>`<option ${t===chosen?'selected':''}>${t}</option>`).join('')
 }
 // One line "Your gender: Man · Change"; Change reveals the select in place (R4: editable before posting).
-let editGender=false,pickCafe=true
+let editGender=false
 function genderField(id){
  return `<span class="gender" ${editGender?'hidden':''}>Your gender: <b>${escapeText(state.me.gender||'')}</b> · <button class="link" data-action="edit-gender">Change</button></span>
  <label class="gender" ${editGender?'':'hidden'}>Your gender<select id="${id}" data-action="gender">${['Woman','Man','Nonbinary'].map(g=>`<option ${g===state.me.gender?'selected':''}>${g}</option>`).join('')}</select></label>`
@@ -753,7 +751,7 @@ function seatPair(x){
 // Turn a search into an open seat at a café of your choice, same time.
 function pickNow(id,from,to){
  if(!state.nearby.length)return modal('No cafés available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
- modal('Pick a café now',`<strong>${when({start:from,end:to})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>We stop searching and open a seat there. The first person nearby to join gets it.</p><button class="primary" data-action="switch" data-id="${id}" data-from="${from}" data-to="${to}">Open a seat here</button>`)
+ modal('Open a seat instead',`<strong>${when({start:from,end:to})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>We stop searching and open a seat there. The first person nearby to join gets it.</p><button class="primary" data-action="switch" data-id="${id}" data-from="${from}" data-to="${to}">Open a seat here</button>`)
 }
 async function switchToSeat(id,from,to){
  const choice=venue(),late=$('#late').checked
@@ -775,12 +773,12 @@ function planView(x){
  let content=''
  if(x.status==='proposal'){
   const who=escapeText(x.person?.name||'They')
-  content=!x.options.length?'<p>No suitable café remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:!x.ready?`<p>${who} is choosing a café in your area. Then you say yes or no.</p>`:`${x.pick?'<strong>Pick a place that suits you both</strong>'+picker(x.options):''}<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
+  content=!x.options.length?'<p>No suitable café remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
   content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
  if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
  if(x.status==='waiting')content=`<small>Searching until ${clock(Math.max(x.start-900000,x.end-3600000))}.</small>
- <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Pick a café now instead</button></div>${openTables(x)}`
+ <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Open a seat instead</button></div>${openTables(x)}`
  const actions=`<div class="row">${x.status==='proposal'?'':`<button data-action="cancel" data-id="${x.id}">Cancel plan</button>`}${x.removable?`<button class="link" data-action="remove" data-id="${x.id}">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
   main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`+historyPanel()
@@ -830,7 +828,7 @@ const clicks={
  'sign-out':()=>{if(confirm('Sign out of Same Table on this device?'))request('logout')},
  day:el=>setDay(el.dataset.day),locate:()=>locate(),
  'open-seat':el=>openSeat(el.dataset.venue===undefined?undefined:Number(el.dataset.venue)),
- 'find-someone':()=>post(null,pickCafe),'edit-gender':()=>showGender(),
+ 'find-someone':()=>post(null,false),'edit-gender':()=>showGender(),
  'hide-banner':el=>{store.setItem('hide-'+el.dataset.key,'1');render()},
  'change-gender':()=>{dlg.close();showGender()},'post-here':()=>post(venue(),false,$('#late').checked),
  'pick-now':el=>pickNow(el.dataset.id,Number(el.dataset.from),Number(el.dataset.to)),
@@ -850,7 +848,6 @@ const changes={
  'guest-walk':el=>{guestWalk=Number(el.value);guestPlaces()},
  from:el=>setTime(el,0),until:el=>setTime(el,1),
  walk:el=>settings({walk:Number(el.value)}),gender:el=>{editGender=false;settings({gender:el.value})},
- pick:el=>{pickCafe=el.value==='true'},
  same:el=>{same=el.checked;render()},glasses:el=>chooseFeature(4,el.checked),food:el=>chooseFood(el)
 }
 for(const [type,table] of [['click',clicks],['change',changes]])
