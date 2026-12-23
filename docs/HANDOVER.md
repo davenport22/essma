@@ -65,6 +65,13 @@ assistant) continuing the work. Update it at the end of each session.
 - **Any place to eat (2026-12-23, commit a229ee2, live):** wording says places, not cafés; the landing
   ticket flaps through Kebab Haus, Trattoria, Pho 88, Kaffeehaus, Burger Bar, Taco Loco; the Nominatim
   fallback also searches fast food.
+- **Sharing (2026-12-23, commit 38e30c3, live):** "Share this seat" (open seat, primary), "Ask friends
+  nearby" (search) and "Share your table" (under the ticket). Uses the phone's share sheet, else copies.
+  Text: meal, place, time and the app link; never names or location (test in client.test.mjs).
+- **REVIEW_KEY still unset** (checked via API 2026-12-23: no env vars on the Pages project). Without it
+  https://sametable.pages.dev/review.html (reports, hidden points, closing accounts) refuses every key.
+  David sets it himself so the key never passes through chat.
+- **Imprint/privacy:** waiting for David's name, postal address and a contact email.
 - **Go-to-market draft:** [docs/go-to-market.md](go-to-market.md). Core idea: density first (one area,
   weekday lunch, groups open to new contacts, partner places). Phase 0 items for Claude, waiting on
   David's go: share link for an open seat, cookie-free usage counts, notification check.
