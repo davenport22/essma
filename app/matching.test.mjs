@@ -264,3 +264,19 @@ test('Someone searching sees open tables and can join one; the search ends',()=>
   run('A',{...post,place:6})
   assert.throws(()=>run('B',{action:'join',id:run('A').plan.id}),/unavailable/)
 })
+
+test('"Today" and "tomorrow" follow each person\'s own time zone, anywhere in the world',()=>{
+ const s=initial(),nyc={lat:40.7306,lon:-73.9866}
+ // 10:00 UTC on 12 Dec is 05:00 in New York. 23:00–23:45 New York time on 13 Dec ("tomorrow" there)
+ // is 14 Dec in Vienna, so only the phone's own time zone makes it valid.
+ const start=Date.parse('2026-12-14T04:00Z'),late={action:'post',start,end:start+45*60000,place:null}
+ update(s,'N',{...profile,loc:nyc,tz:'America/New_York'},now)
+ assert.equal(s.users.N.tz,'America/New_York')
+ update(s,'N',late,now)
+ assert.equal(s.meals.filter(m=>m.host==='N').length,1)
+ update(s,'V',{...profile,name:'Vera'},now)
+ assert.throws(()=>update(s,'V',late,now),/today or tomorrow/)
+ // A made-up zone is ignored, the known one stays.
+ update(s,'N',{action:'read',tz:'Mars/Olympus'},now)
+ assert.equal(s.users.N.tz,'America/New_York')
+})

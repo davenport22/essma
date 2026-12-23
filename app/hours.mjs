@@ -1,9 +1,20 @@
 // Conservative subset of OSM opening_hours. Unsupported exceptions are unknown.
 const days=['Mo','Tu','We','Th','Fr','Sa','Su']
-const local=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Vienna',
-  weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-function slot(t){
-  const parts=Object.fromEntries(local.formatToParts(t).map(p=>[p.type,p.value]))
+// Opening hours are local time where the café is: the time zone of the person nearby (their phone's).
+export const homeZone='Europe/Vienna'
+const formats=new Map()
+function local(tz){
+  if(!formats.has(tz))formats.set(tz,new Intl.DateTimeFormat('en-GB',{timeZone:tz,
+    weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}))
+  return formats.get(tz)
+}
+// A time zone name the runtime knows, such as "America/New_York".
+export function validZone(tz){
+  if(typeof tz!=='string' || !tz || tz.length>64)return false
+  try{new Intl.DateTimeFormat('en',{timeZone:tz});return true}catch{return false}
+}
+function slot(t,tz){
+  const parts=Object.fromEntries(local(tz).formatToParts(t).map(p=>[p.type,p.value]))
   return days.indexOf(parts.weekday.slice(0,2))*1440+Number(parts.hour)*60+Number(parts.minute)
 }
 
@@ -48,8 +59,8 @@ function merge(spans){
   return out
 }
 
-export function windowHours(start,end){
-  const from=slot(start), until=slot(end)+(slot(end)<=slot(start)?10080:0)
+export function windowHours(start,end,tz=homeZone){
+  const from=slot(start,tz), until=slot(end,tz)+(slot(end,tz)<=slot(start,tz)?10080:0)
   const cache=new Map()
   return text=>{
     if(cache.has(text))return cache.get(text)

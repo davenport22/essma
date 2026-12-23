@@ -16,7 +16,8 @@ function reportError(message,file,line,col,stack){
 globalThis.addEventListener?.('error',e=>reportError(e.message,e.filename,e.lineno,e.colno,e.error?.stack))
 globalThis.addEventListener?.('unhandledrejection',e=>reportError(e.reason?.message??e.reason,'',0,0,e.reason?.stack))
 let state={},lastPoll=0,lastChange=0,page='home',pending=false,farewell=''
-const timeZone='Europe/Vienna'
+// Times show in the phone's own time zone; it also goes with every request so the server uses it.
+const timeZone=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Vienna'}catch{return 'Europe/Vienna'}})()
 const date=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone})
 const clock=t=>new Date(t).toLocaleTimeString('en-GB',{timeZone,hour:'2-digit',minute:'2-digit'})
 // The default meal window: the next quarter hour at least 30 minutes away, for one hour, never across midnight.
@@ -28,7 +29,7 @@ function defaultWindow(){
 defaultWindow()
 
 const main=$('main')
-const label=globalThis.STATIC_SITE?'Vienna · Demo':['127.0.0.1','localhost'].includes(globalThis.location?.hostname)?'Vienna · Local':'Vienna · Live'
+const label=globalThis.STATIC_SITE?'Demo':['127.0.0.1','localhost'].includes(globalThis.location?.hostname)?'Local':'Live'
 const store=typeof localStorage==='object'?localStorage:{getItem(){},setItem(){}}
 const installed=typeof matchMedia==='function' && matchMedia('(display-mode: standalone)').matches || !!globalThis.navigator?.standalone
 const canNotify=()=>typeof Notification==='function'
@@ -77,6 +78,7 @@ function notify(before,after){
 // Cloudflare error pages and empty 403/405/413 answers are not JSON: one plain message instead of a parser error.
 const serverTrouble='Same Table isn’t answering right now. Try again in a minute.'
 async function call(body){
+ body={...body,tz:timeZone}
  if(globalThis.localApi)return localApi(body)
  if(globalThis.STATIC_SITE)throw Error('Loading…')
  const response=await fetch('/api',{signal:globalThis.AbortSignal?.timeout?.(18000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -364,7 +366,7 @@ async function guestPlaces(attempt=0){
   const status=typeof result.error==='string'?escapeText(result.error):loading?'Checking OpenStreetMap…':result.mapStatus!=='ready'?'Map service unavailable. Try again shortly.':
    result.nearby.length?'':'No places found for this time. Try a longer walk.'
   box.innerHTML=`<div class="row"><strong>Nearby places</strong><select aria-label="Walking time" data-action="guest-walk">${[5,10,15,20].map(n=>`<option value="${n}" ${n===guestWalk?'selected':''}>${n} min walk</option>`).join('')}</select></div>
-  <small>${when({start,end})} · Vienna</small>
+  <small>${when({start,end})}</small>
   ${result.nearby.slice(0,5).map(v=>`<div class="spot-row"><strong>${escapeText(v.name)}</strong><small>${details(v)}</small></div>`).join('')}
   ${status?`<small>${status}</small>`:''}
   ${loading?'':`<button data-action="guest-places">Refresh places</button>`}
@@ -412,9 +414,9 @@ function signIn(){
  main.innerHTML=`<div class="entry">
  <section class="hero">
  <div class="hero-copy">
- <p class="eyebrow">Vienna · cafés near you</p>
+ <p class="eyebrow">Cafés near you · anywhere</p>
  <h1>One meal,<br><em>two seats.</em></h1>
- <p>Find a café in Vienna and someone nearby to share a meal with.</p>
+ <p>Find a café near you and someone nearby to share a meal with.</p>
  </div>
  <div class="ticket preview sealed" aria-hidden="true">
  <div class="ticket-head"><b>Table set</b><span>Today · 12:30</span></div>
@@ -557,10 +559,10 @@ function render(){
  const empty=`No open seats within ${reach} min yet.${plan?'':' Open one at a café below.'}`
  const tables=`<section class="panel stack tables"><h2>${icon('coffee')} Tables & cafés nearby</h2>
  ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan&&plan.status!=='waiting'?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<p class="empty">${empty}</p>`}${plan?'':nearbyPanel()}</section>`
- main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat in Vienna.</p></div>${banner()}${endedCard()}
+ main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat near you.</p></div>${banner()}${endedCard()}
  ${bar}<div class="layout${seats.length?' seats':''}">${left}${match}${tables}</div>${feedback()}`
 }
-// Quarter-hour choices in 24-hour Vienna time; a value off the grid stays selectable.
+// Quarter-hour choices in 24-hour local time; a value off the grid stays selectable.
 function times(chosen){
  const all=Array.from({length:96},(_,i)=>String(i/4|0).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0'))
  if(!all.includes(chosen))all.push(chosen),all.sort()
@@ -619,7 +621,7 @@ function autoLocate(){
 function nearbyPanel(){
  const current=state.window?.[0]===start && state.window?.[1]===end
  const rows=current?state.nearby:[]
- const message=locating?'Waiting for GPS…':!current?'Refresh to see places for this time.':state.mapStatus==='loading'?'Loading nearby places…':state.mapStatus==='outside'?'Places are only available in Vienna.':state.mapStatus==='unavailable'?'Map service unavailable. Try again in 90 seconds.':rows.length?'':'No places found for this time. Try a longer walk or another time.'
+ const message=locating?'Waiting for GPS…':!current?'Refresh to see places for this time.':state.mapStatus==='loading'?'Loading nearby places…':state.mapStatus==='unavailable'?'Map service unavailable. Try again in 90 seconds.':rows.length?'':'No places found for this time. Try a longer walk or another time.'
  return `<div class="stack" id="nearby"><div><h3>Cafés nearby</h3><small>Cafés & restaurants within ${state.me.walk} min · OpenStreetMap</small></div>
  ${message?`<small role="status">${message}</small>`:''}
  ${locating?'':rows.slice(0,3).map(v=>`<div class="row venue"><div><strong>${escapeText(v.name)}</strong><br><small>${details(v)}</small></div><button data-action="open-seat" data-venue="${v.i}">Open here</button></div>`).join('')}
@@ -639,7 +641,7 @@ function timestamp(d,t){
  const utc=Date.parse(d+'T'+t+'Z')
  const local=Date.parse(date(utc)+'T'+clock(utc)+'Z')
  const result=utc+(utc-local)
- if(clock(result)!==t || date(result)!==d)throw Error('Choose a valid Vienna time.')
+ if(clock(result)!==t || date(result)!==d)throw Error('Choose a valid time.')
  return result
 }
 function setDay(d){
@@ -654,7 +656,7 @@ function setTime(el,last){
  }catch{render();alert('Choose a valid time.')}
 }
 // Food preferences are optional and only sort cafés and company, never hide anyone (README: Food).
-const foodNames={coffee:'Coffee & cake',austrian:'Austrian',italian:'Italian & pizza',asian:'Asian',other:'Other'}
+const foodNames={coffee:'Coffee & cake',austrian:'Local & regional',italian:'Italian & pizza',asian:'Asian',other:'Other'}
 const dietNames={vegetarian:'Vegetarian',vegan:'Vegan'}
 const foodOf=p=>Array.isArray(p?.food)?Object.keys(foodNames).filter(k=>p.food.includes(k)).map(k=>foodNames[k]).join(', '):''
 const dietOf=p=>Object.hasOwn(dietNames,p?.diet??'')?dietNames[p.diet]:''
@@ -710,9 +712,9 @@ const guestWalks={same:'similar walk',longer:'longer walk',shorter:'shorter walk
 // otherwise by name at the café's coordinates (search) or at the exact point (directions).
 const located=v=>Number.isFinite(v?.lat) && Number.isFinite(v?.lon)
 const point=v=>v.lat.toFixed(5)+','+v.lon.toFixed(5)
-const mapLink=v=>v.addr ? 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v.name+', '+v.addr+', Wien') :
+const mapLink=v=>v.addr && !located(v) ? 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v.name+', '+v.addr) :
  'https://www.google.com/maps/search/'+encodeURIComponent(v.name)+'/@'+point(v)+',19z'
-const destination=v=>v.addr ? v.name+', '+v.addr+', Wien' : located(v) ? point(v) : v.name+', Wien'
+const destination=v=>located(v) ? point(v) : v.addr ? v.name+', '+v.addr : v.name
 const vegNames={vegetarian:'Vegetarian options',vegan:'Vegan options'}
 function details(v){
  const walks=Object.hasOwn(guestWalks,v.guestWalk??'') ? 'You ~'+v.walk+' min · Guest: '+guestWalks[v.guestWalk] : '~'+v.walk+' min walk'
@@ -785,7 +787,7 @@ function planView(x){
  if(x.status==='proposal'){
   const who=escapeText(x.person?.name||'They')
   content=!x.options.length?'<p>No suitable café remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
-  content+=`<small>Reply by ${clock(x.start-900000)} Vienna time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
+  content+=`<small>Reply by ${clock(x.start-900000)} your time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
  if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
  if(x.status==='waiting')content=`<small>Searching until ${clock(Math.max(x.start-900000,x.end-3600000))}.</small>

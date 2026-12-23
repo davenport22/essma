@@ -172,7 +172,9 @@ test('Changing an email that is set sends the current password with the code req
   querySelector:q=>q==='.code'?{hidden:true,querySelector:()=>({focus(){}})}:{}}
  c.querySelector('#emailForm').onsubmit({preventDefault(){},target:form})
  await tick()
- assert.deepEqual(bodies.at(-1),{action:'email-code',email:'new@example.com',current:'old password 1'})
+ // Every request carries the phone's time zone.
+ assert.deepEqual(bodies.at(-1),{action:'email-code',email:'new@example.com',current:'old password 1',tz:bodies.at(-1).tz})
+ assert.equal(typeof bodies.at(-1).tz,'string')
  c.run('addEmail(false,true)')
  assert.doesNotMatch(c.querySelector('section').innerHTML,/name="current"/)
 })

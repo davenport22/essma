@@ -19,16 +19,24 @@ const nearby=(st,{loc=here,ip='1.2.3.4',t=now,...o}={})=>handleApi(st,JSON.strin
  {now:t,ip,origin:'http://localhost',background:()=>{},wait:2000,...o})
 const overpass=(id=1)=>({ok:true,json:async()=>({elements:[{type:'node',id,lat:48.2089,lon:16.3725,tags:{amenity:'cafe',name:'Voll'}}]})})
 
-test('Nearby outside Vienna never asks the map services',async()=>{
+test('Nearby works anywhere in the world: Berlin asks the map services and gets its cafés',async()=>{
  const {st}=await setup()
  let calls=0
- const res=await nearby(st,{loc:{lat:48.6,lon:16.37},get:async()=>{calls++;return overpass()}})
+ const berlin={lat:52.5200,lon:13.4050}
+ const get=async()=>{calls++;return {ok:true,json:async()=>({elements:[{type:'node',id:91,lat:52.5203,lon:13.4054,tags:{amenity:'cafe',name:'Kaffee Mitte'}}]})}}
+ const res=await nearby(st,{loc:berlin,get})
  assert.equal(res.status,200)
- assert.deepEqual(res.body.nearby,[])
- assert.match(res.body.error,/Vienna/)
- assert.equal(res.body.mapStatus,'outside')
- assert.equal(await mapStatus(initial(),{lat:48.6,lon:16.37},now),'outside')
- assert.equal(calls,0)
+ assert.ok(calls>0)
+ assert.equal(res.body.error,undefined)
+ assert.notEqual(res.body.mapStatus,'outside')
+ assert.notEqual(await mapStatus(initial(),berlin,now),'outside')
+})
+test('Opening hours are read in the time zone where the café is',()=>{
+ // 13:00 UTC on a winter Monday: 08:00 in New York, 14:00 in Vienna, midnight in Sydney.
+ const t=Date.UTC(2026,11,21,13), h=3600000
+ assert.equal(windowHours(t,t+h,'America/New_York')('Mo 07:00-10:00'),'open')
+ assert.equal(windowHours(t,t+h)('Mo 07:00-10:00'),'closed')
+ assert.equal(windowHours(t,t+h,'Australia/Sydney')('Tu 00:00-02:00'),'open')
 })
 
 test('Nearby searches are limited per address',async()=>{

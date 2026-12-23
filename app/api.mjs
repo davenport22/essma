@@ -7,7 +7,6 @@
 import {initial,update,position,nearbyVenues,walks,close,forget,exportOf,Invalid} from './model.mjs'
 import {venueId} from './places.mjs'
 import {fetchMissing,mapStatus,tilesFor,fallbackTTL} from './live-places.mjs'
-import {inVienna} from './places.mjs'
 
 
 const enc=new TextEncoder()
@@ -625,7 +624,6 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
       const from=Number.isSafeInteger(q.from) && Math.abs(q.from-now)<49*3600000?q.from:now
       const to=Number.isSafeInteger(q.to) && q.to>from && q.to-from<=day?q.to:from+3600000
       const minutes=walks.includes(q.walk)?q.walk:10
-      if(!inVienna(loc)) return {status:200,body:{mapStatus:'outside',nearby:[],error:'Places are only available in Vienna.'}}
       // Anyone may search, so each address gets a limited number of searches a minute.
       if(!await st.hit('nearby:'+ip,30,minute,now)) throw new Refused('Too many searches. Try again in a minute.',429)
       let area=await localMap(st,loc,now)
@@ -634,7 +632,7 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
         area=await localMap(st,loc,now)
         status=await mapStatus(area,loc,now,gate(st))
       }
-      return {status:200,body:{mapStatus:status,nearby:nearbyVenues(area.venues,loc,minutes,from,to)}}
+      return {status:200,body:{mapStatus:status,nearby:nearbyVenues(area.venues,loc,minutes,from,to,q.tz)}}
     }
     let session
     const hashed=token ? await sha(token) : ''

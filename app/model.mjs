@@ -1,5 +1,5 @@
-import {windowHours} from './hours.mjs'
-import {catalogue,centre,walk,venueId,foodGroup,foodGroups,diets} from './places.mjs'
+import {windowHours,homeZone,validZone} from './hours.mjs'
+import {catalogue,walk,venueId,foodGroup,foodGroups,diets} from './places.mjs'
 import {fallbackTTL} from './live-places.mjs'
 
 export function initial() {
@@ -51,9 +51,14 @@ export const messageCount=6
 export const walks=[5,10,15,20]
 const minute=60000
 const month=30*24*60*minute
-const day=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'Europe/Vienna'})
-// The next Vienna calendar day, also across clock changes (a day can have 23 or 25 hours).
-const tomorrow=t=>day(Date.parse(day(t)+'T12:00Z')+24*60*minute)
+// Each person's own time zone (sent by their phone); older accounts without one keep Vienna.
+const zone=u=>u?.tz || homeZone
+const day=(t,tz=homeZone)=>new Date(t).toLocaleDateString('sv-SE',{timeZone:tz})
+// The next calendar day where the person is, also across clock changes (a day can have 23 or 25 hours).
+const tomorrow=(t,tz=homeZone)=>{
+  for(let h=20;h<=28;h++){const d=day(t+h*60*minute,tz);if(d!==day(t,tz))return d}
+  return day(t+24*60*minute,tz)
+}
 const pair=(a,b)=>[a,b].sort().join('/')
 const includes=(meal,id)=>meal.host===id || meal.guest===id
 const other=(m,id)=>m.host===id ? m.guest : m.host
@@ -66,8 +71,7 @@ const allows=(a,b)=>!(a.same || b.same) || a.gender===b.gender
 // Rounded to about 100 m and never shown to anyone (R33).
 export function position(loc) {
   const {lat,lon}=loc||{}
-  check(Number.isFinite(lat) && Number.isFinite(lon) &&
-    Math.abs(lat-centre.lat)<1 && Math.abs(lon-centre.lon)<1,'Same Table is currently available in the Vienna area.')
+  check(Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=85 && Math.abs(lon)<=180,'Location not recognised.')
   return {lat:Math.round(lat*1000)/1000,lon:Math.round(lon*1000)/1000}
 }
 const reach=u=>u.walk || 10
@@ -83,7 +87,7 @@ const dish=p=>({...(p.cuisine?.length?{cuisine:p.cuisine[0].replaceAll('_',' ')}
 // Rank by food preferences, then hours, then by the longer walk. Break ties near the midpoint.
 function nearby(venues,start,end,...who) {
   if(!located(...who))return []
-  const hours=windowHours(start,end)
+  const hours=windowHours(start,end,zone(who[0]))
   const midpoint={
     lat:who.reduce((v,u)=>v+here(u).lat,0)/who.length,
     lon:who.reduce((v,u)=>v+here(u).lon,0)/who.length
@@ -104,7 +108,7 @@ function nearby(venues,start,end,...who) {
 function available(venues,i,start,end,...who){
   const p=venues.get(i)
   return p && located(...who) && who.every(u=>walk(here(u),p)<=reach(u)) &&
-    windowHours(start,end)(p.hours)!=='closed'
+    windowHours(start,end,zone(who[0]))(p.hours)!=='closed'
 }
 
 // Hidden points (R25). Five within 30 days close the account for good (R26).
@@ -179,6 +183,7 @@ export function exportOf(s,id,now=Date.now()) {
     profile:{name:u.name,job:u.job,topics:u.topics,gender:u.gender,sameGender:!!u.same,look:u.look,walk:reach(u),food:likes(u),diet:diet(u),
       closed:u.closed?{why:u.closed.why,at:when(u.closed.at)}:null},
     location:u.loc?{lat:u.loc.lat,lon:u.loc.lon,at:when(u.locatedAt)}:null,
+    timeZone:u.tz||null,
     meals:s.meals.filter(m=>includes(m,id)).map(m=>{
       const o=other(m,id)
       return {id:m.id,role:m.host===id?'host':'guest',status:m.status,start:when(m.start),end:when(m.end),
@@ -210,7 +215,7 @@ function match(s,now,venues,viewer) {
       const them=s.users[o.host]
       if(o.status!=='waiting' || !allows(me,them) ||
         s.blocks.includes(pair(viewer,o.host)) ||
-        s.passes.some(p=>p.day===day(now) && p.pair===pair(viewer,o.host))) continue
+        s.passes.some(p=>p.day===day(now,zone(me)) && p.pair===pair(viewer,o.host))) continue
       const both=shared(me,them)
       if(best && both<=best.both) continue
       const end=Math.min(mine.end,o.end), start=Math.max(mine.start,o.start,Math.min(soon(now),end-30*minute))
@@ -236,7 +241,8 @@ function expire(s,now) {
     if(m.status==='proposal' && now>=m.start-15*minute) {
       // R15: both searches go back to waiting and the picker gets the next one, not the same person again today.
       m.status='expired'
-      s.passes.push({day:day(now),pair:pair(m.host,m.guest)})
+      const tz=zone(s.users[m.host])
+      s.passes.push({day:day(now,tz),tz,pair:pair(m.host,m.guest)})
       for(const src of s.meals.filter(x=>m.sources.includes(x.id))) src.status='waiting'
     } else if(now>=m.end) m.status=m.status==='confirmed'?'done':'expired'
   }
@@ -253,7 +259,7 @@ function prune(s,now) {
   const live=s.meals.filter(active), busy=new Set(live.flatMap(m=>[m.host,m.guest]))
   s.points=s.points.filter(p=>now-p.at<month)
   s.feedback=s.feedback.filter(f=>now-(f.at||0)<month)
-  s.passes=s.passes.filter(p=>p.day===day(now))
+  s.passes=s.passes.filter(p=>p.day===day(now,p.tz||homeZone))
   s.removed=s.removed.filter(r=>live.some(m=>m.id===r.id))
   // Require a new fix after inactivity. An active meal keeps its original origin.
   for(const [id,u] of Object.entries(s.users)) if(u.loc && !busy.has(id) && now-(u.locatedAt||0)>30*minute) {
@@ -263,11 +269,11 @@ function prune(s,now) {
 }
 
 // Guest discovery has no user, seat, or profile data.
-export function nearbyVenues(venues,loc,minutes,from,to){
-  const who={loc,walk:minutes}
+export function nearbyVenues(venues,loc,minutes,from,to,tz=homeZone){
+  const who={loc,walk:minutes,tz:validZone(tz)?tz:homeZone}
   return nearby(venues,from,to,who).slice(0,12).map(i=>{
     const p=venues.get(i)
-    return {i,name:p.name,osm:p.osm,lat:p.lat,lon:p.lon,addr:p.addr,walk:walk(loc,p),hours:windowHours(from,to)(p.hours),...dish(p)}
+    return {i,name:p.name,osm:p.osm,lat:p.lat,lon:p.lon,addr:p.addr,walk:walk(loc,p),hours:windowHours(from,to,who.tz)(p.hours),...dish(p)}
   })
 }
 
@@ -276,6 +282,8 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   expire(s,now)
   prune(s,now)
   const {users,meals}=s
+  // The phone's time zone comes with every request; it follows the person when they travel.
+  if(users[id] && validZone(q.tz) && users[id].tz!==q.tz && !meals.some(x=>active(x)&&includes(x,id))) users[id].tz=q.tz
   check(!users[id]?.closed || q.action==='read','This account has been closed.')
   const current=()=>meals.find(m=>active(m)&&includes(m,id))
   // The other person's search goes back to waiting, unless both had already said yes.
@@ -294,7 +302,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
   if(q.action==='profile') {
     const data=profile(q), me=users[id]
     check(!current() || data.gender===me.gender,'Finish your plan before changing this.')
-    users[id]={...me,...data,same:me?.same??false}
+    users[id]={...me,...data,same:me?.same??false,...(validZone(q.tz)?{tz:q.tz}:{})}
     // The location can come with the profile (asked for when signing up).
     if(q.loc!==undefined && !current()){
       users[id].loc=position(q.loc)
@@ -325,7 +333,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         const {start,end,place}=q
         check(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&
           start>now && end-start>=30*minute && end<=now+49*60*minute &&
-          [day(now),tomorrow(now)].includes(day(start)) && day(start)===day(end),
+          [day(now,zone(me)),tomorrow(now,zone(me))].includes(day(start,zone(me))) && day(start,zone(me))===day(end,zone(me)),
           'Choose at least 30 minutes today or tomorrow.')
         check(place===null || available(venues,place,start,end,me),'Choose a café within your walk and opening hours.')
         check(place!==null || closes({start,end})>now,'Allow more than 15 minutes for replies.')
@@ -366,14 +374,14 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         check(mine && m.status==='proposal')
         // "Not this time" is the only way out of a suggestion. After 3 skips a day (R14) it
         // no longer looks for someone else: it ends the plan like a cancel, same point rule.
-        if(s.passes.filter(p=>p.by===id && p.day===day(now)).length>=3) {
+        if(s.passes.filter(p=>p.by===id && p.day===day(now,zone(me))).length>=3) {
           if(m.yes.includes(id) && m.start-now<30*minute) point(s,id,'late cancel',now)
-          s.passes.push({day:day(now),pair:pair(id,other(m,id))})
+          s.passes.push({day:day(now,zone(me)),tz:zone(me),pair:pair(id,other(m,id))})
           release(m)
           m.status='cancelled'
           break
         }
-        s.passes.push({by:id,day:day(now),pair:pair(id,other(m,id))})
+        s.passes.push({by:id,day:day(now,zone(me)),tz:zone(me),pair:pair(id,other(m,id))})
         m.status='declined'
         for(const src of meals.filter(x=>m.sources.includes(x.id))) src.status='waiting'
         break
@@ -426,7 +434,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
     const p=saved||venues.get(i)
     if(!p)return {i,name:'Venue unavailable',hours:'closed',walk:'–'}
     return {i,name:p.name,osm:p.osm,lat:p.lat,lon:p.lon,addr:p.addr,walk:me.loc?walk(here(me),p):'–',
-      guestWalk:partner?.loc && me.loc?compare(walk(here(partner),p)-walk(here(me),p)):undefined,hours:windowHours(start,end)(p.hours),...dish(p)}
+      guestWalk:partner?.loc && me.loc?compare(walk(here(partner),p)-walk(here(me),p)):undefined,hours:windowHours(start,end,zone(me))(p.hours),...dish(p)}
   }
   function view(x) {
     if(!x) return null

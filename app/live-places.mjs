@@ -2,7 +2,6 @@
 // Overpass only sees a map tile of about 2 × 2 km, never the exact location (R33).
 // Tiles are kept for 7 days and shared by everyone, which keeps us far below the
 // Overpass fair-use limit (about 10,000 requests a day). Data © OpenStreetMap contributors, ODbL.
-import {inVienna} from './places.mjs'
 export const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']
 const size={lat:.02,lon:.03}
 const week=7*24*3600000
@@ -47,7 +46,7 @@ export function parse(json) {
 }
 
 // Fetch the area; try the next public instance if one is busy. Failure returns null.
-const agent={'User-Agent':'SameTable/0.1 (Vienna; github.com/JustaRsearchGuy/same-table)'}
+const agent={'User-Agent':'SameTable/0.2 (github.com/davenport22/essma)'}
 export async function fetchArea(tiles,get=fetch) {
   for(const url of endpoints) {
     try {
@@ -107,7 +106,7 @@ const lease=30000, backoff=90000, nominatimGap=2300
 // wins, so a new area shows places within a few seconds. A later full Overpass answer goes to
 // later(); the returned list then carries `rest`, a promise for that work.
 export async function fetchMissing(s,loc,get=fetch,now=Date.now(),pause,later,head=2500,gate=local) {
-  if(!loc || !inVienna(loc)) return []
+  if(!loc) return []
   const tiles=missingTiles(s,loc,now), area=tileOf(loc)
   if(!tiles.length || await gate.held('fail:'+area,now) || !await gate.take('lease:'+area,lease,now)) return []
   const whole=rows=>tiles.map(tile=>({tile,rows:rows.filter(p=>tileOf(p)===tile)}))
@@ -154,7 +153,6 @@ export function lookFor(s,id,body) {
 }
 
 export async function mapStatus(s,loc,now=Date.now(),gate=local){
- if(loc && !inVienna(loc))return 'outside'
  if(!loc || !missingTiles(s,loc,now).length)return 'ready'
  return await gate.held('fail:'+tileOf(loc),now)?'unavailable':'loading'
 }

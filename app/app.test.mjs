@@ -210,9 +210,11 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  assert.match(main.innerHTML,/Cafés nearby/)
  // Map links point at the café's coordinates, so a chain opens the right branch.
  assert.match(main.innerHTML,/google\.com\/maps\/search\/[^"/]+\/@\d+\.\d{5},\d+\.\d{5},19z"/)
- // With a street address from OSM, Google gets name and street, which picks one branch of a chain.
+ // Anywhere in the world: name at the café's coordinates (never a city name glued on), so a chain opens the right branch.
  assert.equal(runInNewContext('mapLink({name:"Aida",addr:"Wollzeile 28",lat:48.2079,lon:16.3776})',ctx),
-  'https://www.google.com/maps/search/?api=1&query=Aida%2C%20Wollzeile%2028%2C%20Wien')
+  'https://www.google.com/maps/search/Aida/@48.20790,16.37760,19z')
+ assert.equal(runInNewContext('mapLink({name:"Aida",addr:"Wollzeile 28"})',ctx),
+  'https://www.google.com/maps/search/?api=1&query=Aida%2C%20Wollzeile%2028')
  assert.equal(runInNewContext('destination({name:"Aida",lat:48.2079,lon:16.3776})',ctx),'48.20790,16.37760')
  runInNewContext('state.window=[start,end];render()',ctx)
  assert.match(main.innerHTML,/Open here<\/button>/)
@@ -314,7 +316,10 @@ test('Walking distance limits seats and location is never shared',()=>{
  assert.equal(seen.seats.length,1)
  assert.ok(!personal(seen))
  assert.ok(personal({me:{loc:{lat:48.205,lon:16.36}}}) && personal({person:{lat:48.205,lon:16.36}}))
- assert.throws(()=>run('B',{action:'settings',walk:10,loc:{lat:52.5,lon:13.4}}))
+ // Any real place on earth is fine (Berlin); impossible coordinates are refused.
+ run('B',{action:'settings',walk:10,loc:{lat:52.5,lon:13.4}})
+ assert.throws(()=>run('B',{action:'settings',walk:10,loc:{lat:95,lon:13.4}}))
+ assert.throws(()=>run('B',{action:'settings',walk:10,loc:{lat:52.5,lon:200}}))
 })
 test('A host can remove a guest: the seat reopens and the host gets a hidden point',()=>{
  const s=initial(),run=(id,q={action:'read'},t=now)=>update(s,id,q,t)

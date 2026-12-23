@@ -1,6 +1,6 @@
 // Stephansplatz: reference for the Vienna service area (locations must lie within 1° of it).
 export const centre={lat:48.2085,lon:16.3731}
-// Vienna's bounding box: the only area we import or search live (keeps the public map services ours to Vienna).
+// Vienna's bounding box: only for the optional offline Vienna import (import-osm.mjs). Live places work anywhere.
 export const inVienna=({lat,lon})=>lat>=48.11 && lat<=48.33 && lon>=16.17 && lon<=16.59
 
 // Walking minutes: straight-line distance, 1.3 for streets, 80 m per minute.

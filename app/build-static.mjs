@@ -26,9 +26,9 @@ if(demo) {
   writeFileSync(out+'/static.js','STATIC_SITE=true\n')
   html=html.replace('<script src="ui.js">','<script src="static.js"></script>\n<script src="ui.js">')
     .replace('<script src="app.js"></script>','<script src="app.js"></script>\n<script type="module" src="local.js"></script>')
-    .replace('Vienna · Local','Vienna · Demo')
+    .replace('<small>Local</small>','<small>Demo</small>')
 } else {
-  html=html.replace('Vienna · Local','Vienna · Live')
+  html=html.replace('<small>Local</small>','<small>Live</small>')
   // Old links to the demo and the retired waiting list open the app.
   writeFileSync(out+'/_redirects','/demo / 302\n/demo/ / 302\n/demo/* / 302\n/waitlist / 302\n/waitlist.html / 302\n')
 }
