@@ -1,7 +1,7 @@
 // Offline helper: the app opens without network and can be installed as an app.
 // Network first, so updates show at once; the saved copy is only used when offline.
 // The API is never cached. A new version takes over at once; app.js then reloads open pages when they are idle.
-const cache='bissn-v15'
+const cache='bissn-v16'
 const shell=['./','style.css','ui.js','app.js','plate.svg','app-qr.svg','manifest.webmanifest','icon-192.png','icon-512.png','display.woff2']
 self.addEventListener('install',e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(shell)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys()

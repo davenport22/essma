@@ -120,8 +120,16 @@ assistant) continuing the work. Update it at the end of each session.
   .app / .com) and @bissn handles were NOT checked (hosts blocked here) -> David checks. Trademark: file in classes 9
   and 45, not 43 ("Bissn" = a bite, may count as descriptive for food). Slogan "Auf an Bissn?". All app texts,
   manifest, imprint, privacy, challenge, flyer and images now say Bissn; app UI stays English for now (German/Viennese
-  UI proposed). Still at https://sametable.pages.dev/ until a domain is bought; then connect it and redirect.
+  UI proposed). Live at https://bissn.pages.dev/ (see next entry).
   Docs (Reddit drafts, council notes) keep the old name as history.
+
+- **New address bissn.pages.dev (2026-12-23):** second Pages project `bissn`, created by Claude through the API:
+  same repo `davenport22/essma` (main), same build, same D1 `sametable` bound as `DB`. Every push now deploys both
+  projects. `functions/_middleware.js` sends pages on sametable.pages.dev to bissn.pages.dev with a temporary 302
+  (path and `?ref=` kept, `/api` not redirected); test `app/moved.test.mjs`. QR codes (`app-qr.svg`, `qr-flyer.svg`),
+  flyer, story and link-preview images now show bissn.pages.dev (decoded and checked). Sessions and passkeys are per
+  address, so anyone signed in on the old address signs in once more. Later, with an own domain: add it to project
+  `bissn`, point the redirect there, and the `sametable` project can be deleted once nobody uses the old address.
 
 ## Next concrete action
 

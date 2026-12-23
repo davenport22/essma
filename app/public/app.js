@@ -801,7 +801,7 @@ function openTables(x){
 }
 // Sharing: the phone's share sheet (WhatsApp, Instagram, Slack …), else the text is copied.
 // Only what the person sees here goes out: meal, place and time, never their name or location.
-const appLink=()=>(globalThis.location?.origin||'https://sametable.pages.dev')+'/'
+const appLink=()=>(globalThis.location?.origin||'https://bissn.pages.dev')+'/'
 const meal=t=>{const h=Number(clock(t).slice(0,2));return h<11?'coffee':h<15?'lunch':h>=17?'dinner':'a bite'}
 function shareText(x){
  const at=x.place?' at '+x.place.name:'', time=(date(x.start)===date(Date.now())?'today ':'tomorrow ')+clock(x.start)
