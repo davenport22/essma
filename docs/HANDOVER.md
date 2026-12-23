@@ -62,6 +62,12 @@ assistant) continuing the work. Update it at the end of each session.
   Structure: install/notification notices only while a plan is active; Find company is one line;
   place details start with walk + "Open then". Contrast: text ≥ 5.2:1 (butter on tomato only for
   large headline). Not yet checked on a real phone. Before/after images were sent to David in chat.
+- **Any place to eat (2026-12-23, commit a229ee2, live):** wording says places, not cafés; the landing
+  ticket flaps through Kebab Haus, Trattoria, Pho 88, Kaffeehaus, Burger Bar, Taco Loco; the Nominatim
+  fallback also searches fast food.
+- **Go-to-market draft:** [docs/go-to-market.md](go-to-market.md). Core idea: density first (one area,
+  weekday lunch, groups open to new contacts, partner places). Phase 0 items for Claude, waiting on
+  David's go: share link for an open seat, cookie-free usage counts, notification check.
 - **Donations (2026-12-23):** optional Ko-fi link (https://ko-fi.com/davidschneiderbauer) in the
   footer and in Profile → Settings. Plain link, no Ko-fi script; privacy page names Ko-fi. Decided
   with David: stay simple, walking distance in the city only (no rural radius, no "opens at" hint).
