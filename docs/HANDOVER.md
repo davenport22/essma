@@ -46,6 +46,15 @@ assistant) continuing the work. Update it at the end of each session.
   phone (safe areas, bottom bar under the home indicator, haptics).
   Two test accounts from the live check remain (annaiz…, bea…) with a confirmed test meal at
   Espresso Joschi today; delete via the review page or the account's "Delete account".
+- **Worldwide (2026-12-23, commit 56b5fb7, live):** no Vienna-only area any more. Live places
+  load wherever the person is (Overpass, Nominatim). Each person's phone time zone goes with every
+  request and is stored (`users[id].tz`; older accounts fall back to Vienna). "Today/tomorrow",
+  repeat-match rules and opening hours follow it. Map links use coordinates. Privacy page and data
+  export list the time zone. Checked live as new users in New York and Sydney (local time, real cafés).
+  Open: the public OpenStreetMap services (Nominatim: max 1 request/s, no heavy use) are fine for a
+  test, not for real worldwide traffic; at scale use an own Overpass/Nominatim or a paid places API.
+  The imprint still names Austrian law; other countries may need their own legal texts.
+  Two more test accounts from this check exist (w…, profile name "Sam").
 - Claude has a Cloudflare API token (Pages Edit, D1 Edit, read otherwise) saved as a network
   secret of the cloud environment "same-table". A direct upload from the cloud session fails
   (its proxy replaces Cloudflare's upload token); deploys go through GitHub.
