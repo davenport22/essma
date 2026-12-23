@@ -784,6 +784,25 @@ function openTables(x){
  const fit=state.seats.filter(t=>(!same||t.person.sameGender) && Math.min(t.end,x.end)-Math.max(t.start,x.start)>=1800000)
  return fit.length?`<h3>Open tables at your time</h3>${fit.map(t=>`<article class="stack seat">${person(t.person)}${place(t)}<div class="row">${block(t)}<button class="primary" data-action="join" data-id="${t.id}">Join instead →</button></div></article>`).join('')}`:''
 }
+// Sharing: the phone's share sheet (WhatsApp, Instagram, Slack …), else the text is copied.
+// Only what the person sees here goes out: meal, place and time, never their name or location.
+const appLink=()=>(globalThis.location?.origin||'https://sametable.pages.dev')+'/'
+const meal=t=>{const h=Number(clock(t).slice(0,2));return h<11?'coffee':h<15?'lunch':h>=17?'dinner':'a bite'}
+function shareText(x){
+ const at=x.place?' at '+x.place.name:'', time=(date(x.start)===date(Date.now())?'today ':'tomorrow ')+clock(x.start)
+ if(x.status==='open')return `Free seat for ${meal(x.start)}${at}, ${time}. Join me on Same Table:`
+ if(x.status==='waiting')return `Up for ${meal(x.start)} ${time}? I'm looking for company nearby on Same Table:`
+ return `Got a table${at} for ${meal(x.start)} with someone new. Try Same Table:`
+}
+async function share(text){
+ const url=appLink()
+ try{
+  if(navigator.share)return await navigator.share({title:'Same Table',text,url})
+  await navigator.clipboard.writeText(text+' '+url)
+  toast('Copied. Paste it in a chat.')
+ }catch(e){if(e?.name!=='AbortError')prompt('Copy this and send it:',text+' '+url)}
+}
+const shareButton=(x,label,cls='')=>`<button type="button" class="${cls}" data-action="share-plan" data-id="${x.id}">${icon('share')} ${label}</button>`
 function planView(x){
  const confirmed=x.status==='confirmed'
  let content=''
@@ -792,8 +811,9 @@ function planView(x){
   content=!x.options.length?'<p>No suitable place remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
   content+=`<small>Reply by ${clock(x.start-900000)} your time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
- if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
+ if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'+shareButton(x,'Share this seat','primary')+'<small>Friends and colleagues nearby can join it. They see the place and time, nothing else.</small>'
  if(x.status==='waiting')content=`<small>Searching until ${clock(Math.max(x.start-900000,x.end-3600000))}.</small>
+ ${shareButton(x,'Ask friends nearby','secondary')}
  <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Open a seat instead</button></div>${openTables(x)}`
  const actions=`<div class="row">${x.status==='proposal'?'':`<button data-action="cancel" data-id="${x.id}">Cancel plan</button>`}${x.removable?`<button class="link" data-action="remove" data-id="${x.id}">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
@@ -808,6 +828,7 @@ function planView(x){
  <div class="board" role="img" aria-label="${escapeText(cafe)}">${tiles(cafe)}</div>
  <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">SET</div><div class="avatar">${face(x.person.look)}</div></div>
  <p class="with">You and ${escapeText(x.person.name)}</p><div class="stub">${place(x)}</div></div>
+ ${shareButton(x,'Share your table','secondary share-ticket')}
  <div class="panel stack"><h2>Find each other</h2>
  <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small>${likes(x.person)}</div></div>
  <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button data-action="show-me">Show my avatar</button></div>
@@ -877,6 +898,7 @@ function feedback(){
 const clicks={
  close:()=>dlg.close(),
  logo:(el,e)=>{e.preventDefault();goHome()},
+ 'share-plan':()=>state.plan&&share(shareText(state.plan)),
  find:()=>home(),plans:()=>myTable(),profile:()=>profile(),avatar:()=>editFace(),qr:()=>showQR(),
  'food-prefs':()=>{profile();$('#food')?.scrollIntoView?.({block:'center'})},'profile-tab':el=>showTab(el.dataset.tab),
  install:()=>installHelp(),notes:()=>allowNotes(),refresh:()=>request(),

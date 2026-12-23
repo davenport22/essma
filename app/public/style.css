@@ -319,6 +319,9 @@ p.notice{border-radius:18px;padding-block:10px}
 .ticket.preview{--behind:var(--accent);position:relative;z-index:1;width:100%;max-width:400px;justify-self:center;padding-bottom:24px;transform:rotate(-3deg);box-shadow:0 30px 60px rgb(60 10 0/.35)}
 .ticket.preview .tile{width:clamp(20px,6.2vw,30px);height:clamp(30px,9vw,42px);font-size:clamp(16px,4.6vw,23px)}
 
+/* Share your table: right under the ticket, the moment worth a screenshot */
+.share-ticket{justify-self:center;width:100%}
+
 /* "Hold up your phone": the loud moment when you look for each other */
 .sign{display:grid;gap:14px;justify-items:center;text-align:center;border-radius:28px;background:var(--accent);color:#fff;padding:26px}
 .sign b{font:800 clamp(32px,8.5vw,50px)/1 var(--display);letter-spacing:-.04em;color:#fff}

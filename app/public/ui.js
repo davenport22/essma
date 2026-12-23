@@ -24,7 +24,8 @@ const icons={
  shield:'M12 2l8 3v6q0 7-8 11Q4 18 4 11V5ZM9 12l2 2 4-5',
  plus:'M12 4v16M4 12h16',
  key:'M13 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0m-1.5 3.5L21 21m-4-4 2-2m0 4 2-2',
- close:'M7 7l10 10M17 7 7 17'
+ close:'M7 7l10 10M17 7 7 17',
+ share:'M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6'
 }
 function icon(key){return `<svg class="symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[key]}"/></svg>`}
 const looks=[

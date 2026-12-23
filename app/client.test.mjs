@@ -278,3 +278,16 @@ test('Profile page: a Profile tab for what others see and a Settings tab for you
  assert.doesNotMatch(c.main.innerHTML,/tablist/)
  assert.match(c.main.innerHTML,/Find a table →<\/button><button type="button" class="link" data-action="sign-out">/)
 })
+
+test('Sharing a seat, a search or a table sends meal, place and time, never names or location',async()=>{
+ const c=client({fetch:async()=>({ok:true,json:async()=>({me:null,signedOut:true})})})
+ await tick()
+ const t=Date.now()+3600000
+ const x=JSON.stringify({id:'m1',start:t,end:t+3600000,place:{name:'Kebab Haus',lat:48.2,lon:16.3},person:{name:'Bea'}})
+ const seat=c.run(`shareText({...${x},status:'open'})`)
+ assert.match(seat,/^Free seat for (coffee|lunch|dinner|a bite) at Kebab Haus, (today|tomorrow) \d\d:\d\d\. Join me on Same Table:$/)
+ assert.match(c.run(`shareText({...${x},status:'waiting'})`),/I'm looking for company nearby on Same Table/)
+ const table=c.run(`shareText({...${x},status:'confirmed'})`)
+ assert.match(table,/^Got a table at Kebab Haus/)
+ for(const text of [seat,table])assert.doesNotMatch(text,/Bea|48\.2|16\.3/)
+})
