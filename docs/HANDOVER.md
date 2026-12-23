@@ -1,18 +1,18 @@
 # Handover: Same Table (solo)
 
-Status: 2026-12-21. Owner: David. This file is the checkpoint for anyone (person or
+Status: 2026-12-23. Owner: David. This file is the checkpoint for anyone (person or
 assistant) continuing the work. Update it at the end of each session.
 
 ## Where things stand
 
-- **Repository:** this one (davenport22acc/sametable, private). Copied from the shared
+- **Repository:** this one (https://github.com/davenport22/essma, public; pushed 2026-12-23). Copied from the shared
   repository JustaRsearchGuy/same-table at 9b75b94 (2026-12-20), all branches.
   History was cleaned for this copy: the co-founder's Cloudflare cache files and David's
   work email address are removed, so commit IDs differ from the shared repository.
 - **David continues alone** (decided 2026-12-15). About half of the code is the
   co-founder's (live places, sign-in with passkey/Google, waiting list, Cloudflare setup).
   No licence is set. **Open:** a short written agreement with the co-founder that David may
-  keep using and publishing it, before this repository goes public.
+  keep using and publishing it, now that this repository is public.
 - **Changes since the copy (solo):**
   - Matching: the app always picks the café (R7, R10–R12). "Open a seat" still lets the
     host choose. The co-founder's "Who picks the café?" choice (2026-12-20) is removed.
@@ -30,8 +30,8 @@ assistant) continuing the work. Update it at the end of each session.
 
 - Not deployed on David's Cloudflare yet: follow [DEPLOY.md](../DEPLOY.md) (owner: David).
 - QR code still opens the co-founder's address until regenerated for the new one.
-- Repository is private; making it public is a GitHub setting only David can change, after
-  the co-founder agreement.
+- Repository is public (David's choice, 2026-12-23) before the co-founder agreement exists:
+  get that agreement in writing soon, or set the repository to private until it does.
 - Not tested on two real phones.
 - Imprint and privacy pages (`app/public/imprint.html`, `privacy.html`) still say the app is run
   by "both founders" and have no name, address or email yet. Austrian law requires them

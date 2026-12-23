@@ -13,8 +13,8 @@ The tables are created by the app on its first request.
 
 **Workers & Pages** → **Create** → tab **Pages** → **Connect to Git**.
 
-- Connect your GitHub account (davenport22acc) and allow Cloudflare to read the repository
-  `sametable` only.
+- Connect your GitHub account (davenport22) and allow Cloudflare to read the repository
+  `essma` only.
 - Project name: `sametable` (the address becomes `sametable.pages.dev`, or with a short
   suffix if that name is taken).
 - Production branch: `main`
