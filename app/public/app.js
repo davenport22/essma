@@ -516,6 +516,7 @@ function render(){
   <div role="tabpanel" id="tab-profile" aria-labelledby="tab-profile-label" ${profileTab==='profile'?'':'hidden'}><p class="narrow tab-note">What other diners see. Helps your guest recognise you.</p>${form}</div>
   <div role="tabpanel" id="tab-settings" aria-labelledby="tab-settings-label" ${profileTab==='settings'?'':'hidden'}><p class="narrow tab-note">Only you see this.</p>
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack" id="account"><h2>${icon('key')} Sign-in</h2><p class="loading">Loading sign-in options…</p></div>`}
+  <div class="panel narrow stack"><h2>Support Same Table</h2><p>Same Table is free and has no ads. If it brought you a good meal, you can chip in. Optional, and it changes nothing in the app.</p><a class="button tip" href="https://ko-fi.com/davidschneiderbauer" target="_blank" rel="noopener noreferrer">♥ Donate on Ko-fi</a></div>
   <div class="panel narrow stack"><h2>This device</h2><button type="button" data-action="install">Install guide</button>${signOut}</div>
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Same Table holds about you, or delete your account.</p>
   <button type="button" data-action="download-data">Download my data</button>

@@ -55,6 +55,9 @@ assistant) continuing the work. Update it at the end of each session.
   test, not for real worldwide traffic; at scale use an own Overpass/Nominatim or a paid places API.
   The imprint still names Austrian law; other countries may need their own legal texts.
   Two more test accounts from this check exist (w…, profile name "Sam").
+- **Donations (2026-12-23):** optional Ko-fi link (https://ko-fi.com/davidschneiderbauer) in the
+  footer and in Profile → Settings. Plain link, no Ko-fi script; privacy page names Ko-fi. Decided
+  with David: stay simple, walking distance in the city only (no rural radius, no "opens at" hint).
 - Claude has a Cloudflare API token (Pages Edit, D1 Edit, read otherwise) saved as a network
   secret of the cloud environment "same-table". A direct upload from the cloud session fails
   (its proxy replaces Cloudflare's upload token); deploys go through GitHub.
