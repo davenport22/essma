@@ -240,9 +240,10 @@ test('Food: profile chips, café cuisine with 🌱, the Find company line and th
  assert.match(c.run('foodLine()'),/^<p class="food-line">Food: <b>anything<\/b> · <button/)
  // Cafés: cuisine and 🌱 when OpenStreetMap knows them, nothing otherwise.
  const veg=c.run('details({walk:7,hours:"open",cuisine:"japanese",veg:"vegan"})')
- assert.match(veg,/<span class="chip">Japanese<\/span> <span class="chip"><span role="img" aria-label="Vegan options" title="Vegan options">🌱<\/span><\/span> <span class="chip">~7 min walk/)
- assert.match(c.run('details({walk:7,cuisine:"<b>coffee shop",veg:"maybe"})'),/^<span class="chip">&lt;b&gt;coffee shop<\/span> <span class="chip">~7 min walk<\/span>$/)
- assert.equal(c.run('details({walk:7,hours:"open"})'),'<span class="chip">~7 min walk</span> <span class="chip">Scheduled open</span>')
+ // Distance and hours come first, then the food.
+ assert.match(veg,/<span class="chip">~7 min walk<\/span> .*<span class="chip">Japanese<\/span> <span class="chip"><span role="img" aria-label="Vegan options" title="Vegan options">🌱<\/span><\/span>/)
+ assert.match(c.run('details({walk:7,cuisine:"<b>coffee shop",veg:"maybe"})'),/^<span class="chip">~7 min walk<\/span> <span class="chip">&lt;b&gt;coffee shop<\/span>$/)
+ assert.equal(c.run('details({walk:7,hours:"open"})'),'<span class="chip">~7 min walk</span> <span class="chip"><b class="ok">Open then</b></span>')
  // The other person's card: what they like, only when set.
  assert.match(c.run('person({name:"Bo",job:"Cook",topics:"Jazz",look:[0,0,0,0,false,false],food:["asian","italian"],diet:"vegetarian"})'),/<small class="likes">Likes Italian & pizza, Asian · Vegetarian<\/small>/)
  assert.match(c.run('person({name:"Bo",job:"Cook",topics:"Jazz",look:[0,0,0,0,false,false],diet:"vegan"})'),/<small class="likes">Vegan<\/small>/)

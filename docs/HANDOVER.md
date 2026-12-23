@@ -55,6 +55,13 @@ assistant) continuing the work. Update it at the end of each session.
   test, not for real worldwide traffic; at scale use an own Overpass/Nominatim or a paid places API.
   The imprint still names Austrian law; other countries may need their own legal texts.
   Two more test accounts from this check exist (w…, profile name "Sam").
+- **Design A "Invitation" (2026-12-23, live):** playful direction agreed with David. Tokens in
+  `app/public/style.css` header: lilac-white surface, plum ink, tomato (primary, landing hero), butter
+  (Find company block), mint/lilac tints. One loud block per screen; the paper invitation ticket with
+  split-flap board and tomato stamp is the signature. Primary buttons have a tactile bottom edge.
+  Structure: install/notification notices only while a plan is active; Find company is one line;
+  place details start with walk + "Open then". Contrast: text ≥ 5.2:1 (butter on tomato only for
+  large headline). Not yet checked on a real phone. Before/after images were sent to David in chat.
 - **Donations (2026-12-23):** optional Ko-fi link (https://ko-fi.com/davidschneiderbauer) in the
   footer and in Profile → Settings. Plain link, no Ko-fi script; privacy page names Ko-fi. Decided
   with David: stay simple, walking distance in the city only (no rural radius, no "opens at" hint).

@@ -52,8 +52,8 @@ function banner(){
  const demo=!!globalThis.STATIC_SITE
  const [key,html]=[
   [demo,'demo','Local testing only'],
-  [!demo && !installed,'install','Keep this page open for updates. <button class="link" data-action="install">How to install</button>'],
-  [!demo && canNotify() && Notification.permission==='default','notes','Get a note when someone says yes, joins your table, and 15 minutes before you meet. <button class="link" data-action="notes">Turn on notifications</button>']
+  [!demo && !installed && !!state.plan,'install','Keep this page open for updates. <button class="link" data-action="install">How to install</button>'],
+  [!demo && !!state.plan && canNotify() && Notification.permission==='default','notes','Get a note when someone says yes, joins your table, and 15 minutes before you meet. <button class="link" data-action="notes">Turn on notifications</button>']
  ].find(([show,key])=>show && !store.getItem('hide-'+key))?.slice(1)||[]
  return key?`<p class="notice"><span>${html}</span><button class="link close" aria-label="Dismiss" data-action="hide-banner" data-key="${key}">✕</button></p>`:''
 }
@@ -414,9 +414,10 @@ function signIn(){
  main.innerHTML=`<div class="entry">
  <section class="hero">
  <div class="hero-copy">
- <p class="eyebrow">Cafés near you · anywhere</p>
+ <p class="eyebrow">Coffee, lunch or dinner · near you</p>
  <h1>One meal,<br><em>two seats.</em></h1>
- <p>Find a café near you and someone nearby to share a meal with.</p>
+ <p>Pick a time. We find one person nearby and a café you can both walk to.</p>
+ <p class="stickers" aria-label="Same Table in short"><span>1 : 1</span><span>Not a dating app</span><span>Free</span></p>
  </div>
  <div class="ticket preview sealed" aria-hidden="true">
  <div class="ticket-head"><b>Table set</b><span>Today · 12:30</span></div>
@@ -554,9 +555,9 @@ function render(){
  ${genderField('hostGender')}
  <label class="check"><input type="checkbox" ${same?'checked':''} data-action="same">Only people of my gender</label>
  ${gpsMessage?`<small role="status">${gpsMessage}</small>`:''}</div></section>`
- const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Find company</h2><p>We find one person free at this time near you.</p>${foodLine()}
+ const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Find company</h2>${foodLine()}
  <button class="primary" data-action="find-someone">Find someone · ${clock(start)}–${clock(end)} →</button>
- <ol class="flow"><li>${icon('find')}We look for one person free ${clock(start)}–${clock(end)} within ${reach} min.</li><li>${icon('check')}We pick a café near you both, and you both say yes.</li><li>${icon('coffee')}You meet at the café.</li></ol></section>`
+ <p class="how-short">One person within ${reach} min. We pick the café, you both say yes.</p></section>`
  const empty=`No open seats within ${reach} min yet.${plan?'':' Open one at a café below.'}`
  const tables=`<section class="panel stack tables"><h2>${icon('coffee')} Tables & cafés nearby</h2>
  ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan&&plan.status!=='waiting'?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<p class="empty">${empty}</p>`}${plan?'':nearbyPanel()}</section>`
@@ -719,12 +720,12 @@ const destination=v=>located(v) ? point(v) : v.addr ? v.name+', '+v.addr : v.nam
 const vegNames={vegetarian:'Vegetarian options',vegan:'Vegan options'}
 function details(v){
  const walks=Object.hasOwn(guestWalks,v.guestWalk??'') ? 'You ~'+v.walk+' min · Guest: '+guestWalks[v.guestWalk] : '~'+v.walk+' min walk'
- const hours={open:'Scheduled open',closed:'Unavailable',unknown:'Check hours'}
+ const hours={open:'<b class="ok">Open then</b>',closed:'Closed then',unknown:'Check hours'}
  // OpenStreetMap's cuisine ("japanese") and 🌱 when it marks vegetarian or vegan food.
  const cuisine=v.cuisine?escapeText(v.cuisine[0].toUpperCase()+v.cuisine.slice(1)):''
  const veg=Object.hasOwn(vegNames,v.veg??'')?'<span role="img" aria-label="'+vegNames[v.veg]+'" title="'+vegNames[v.veg]+'">🌱</span>':''
  // Separate chips: a line breaks only between them, never inside one.
- return [located(v)?'<a href="'+mapLink(v)+'" target="_blank" rel="noreferrer">Map ↗</a>':'',cuisine,veg,walks,hours[v.hours]].filter(Boolean).map(t=>'<span class="chip">'+t+'</span>').join(' ')
+ return [walks,hours[v.hours],cuisine,veg,located(v)?'<a href="'+mapLink(v)+'" target="_blank" rel="noreferrer">Map ↗</a>':''].filter(Boolean).map(t=>'<span class="chip">'+t+'</span>').join(' ')
 }
 function place(x){
  return `<div class="place"><strong>${icon('pin')}${x.place?escapeText(x.place.name):'Place to be chosen'}</strong><p>${x.place?details(x.place)+' · ':''}${when(x)}</p></div>`
