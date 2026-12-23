@@ -73,7 +73,7 @@ assistant) continuing the work. Update it at the end of each session.
   David sets it himself so the key never passes through chat.
 - **Imprint/privacy filled (2026-12-23):** David Schneiderbauer, 1030 Wien, public contact email in imprint.html and privacy.html. Only postcode and city were given; a full street address is usually expected under § 5 ECG, so add it before a wider launch.
 - **Startup council + market research (2026-12-23):** [docs/startup-council-2026-12-23.md](startup-council-2026-12-23.md). Verdict: cheap 6-week experiment in one area at weekday lunch; most likely revenue later from coworking spaces, universities and companies.
-- **Reddit drafts (2026-12-23):** [docs/reddit-posts.md](reddit-posts.md), DE + EN per subreddit; date and place still to fill in by David.
+- **Reddit drafts (2026-12-23):** [docs/reddit-posts.md](reddit-posts.md), DE + EN per subreddit, problem first; Vienna posts say "from January around Schwarzenbergplatz" (no fixed date).
 - **Go-to-market draft:** [docs/go-to-market.md](go-to-market.md). Core idea: density first (one area,
   weekday lunch, groups open to new contacts, partner places). Phase 0 items for Claude, waiting on
   David's go: share link for an open seat, cookie-free usage counts, notification check.
