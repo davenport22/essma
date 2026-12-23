@@ -1,7 +1,7 @@
 # Same Table: technical architecture
 
 Status: built and live, updated 2026-12-20. This describes the app in `app/` as it runs at
-[same-table-90w.pages.dev](https://same-table-90w.pages.dev/). Based on [requirements.md](requirements.md)
+[sametable.pages.dev](https://sametable.pages.dev/). Based on [requirements.md](requirements.md)
 (R-numbers below). Setup and deployment: [app/README.md](../app/README.md) → Production.
 
 ## Constraint: running costs must be zero (except the domain)
