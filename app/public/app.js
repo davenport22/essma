@@ -487,8 +487,10 @@ function goHome(){
 }
 // Large QR code, easy to scan from another phone.
 function showQR(){
- modal('Scan to open Same Table',`<img class="qr-large" src="app-qr.svg" alt="QR code that opens Same Table">
- <p>Point a phone camera at the code. It opens <b>${escapeText(location.host)}</b>.</p>`)
+ modal('Share Same Table',`<img class="qr-large" src="app-qr.svg" alt="QR code that opens Same Table">
+ <p>Point a phone camera at the code. It opens <b>${escapeText(location.host)}</b>.</p>
+ <button type="button" class="primary" data-action="share-app">${icon('share')} Send the link</button>
+ <button type="button" class="secondary" data-action="share-challenge">Send the January challenge</button>`)
 }
 // Profile page tabs: Profile (what others see) or Settings (only you); remembered for the session.
 let profileTab='profile'
@@ -530,6 +532,7 @@ function render(){
   <div role="tabpanel" id="tab-profile" aria-labelledby="tab-profile-label" ${profileTab==='profile'?'':'hidden'}><p class="narrow tab-note">What other diners see. Helps your guest recognise you.</p>${form}</div>
   <div role="tabpanel" id="tab-settings" aria-labelledby="tab-settings-label" ${profileTab==='settings'?'':'hidden'}><p class="narrow tab-note">Only you see this.</p>
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack" id="account"><h2>${icon('key')} Sign-in</h2><p class="loading">Loading sign-in options…</p></div>`}
+  <div class="panel narrow stack"><h2>Tell a friend</h2><p>Same Table only works with people nearby. Send it to someone who's free at lunch around you too.</p><button type="button" class="primary" data-action="share-app">${icon('share')} Send the link</button><button type="button" class="secondary" data-action="share-challenge">Send the January challenge</button></div>
   <div class="panel narrow stack"><h2>Support Same Table</h2><p>Same Table is free and has no ads. If it brought you a good meal, you can chip in. Optional, and it changes nothing in the app.</p><a class="button tip" href="https://ko-fi.com/davidschneiderbauer" target="_blank" rel="noopener noreferrer">♥ Donate on Ko-fi</a></div>
   <div class="panel narrow stack"><h2>This device</h2><button type="button" data-action="install">Install guide</button>${signOut}</div>
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Same Table holds about you, or delete your account.</p>
@@ -806,8 +809,7 @@ function shareText(x){
  if(x.status==='waiting')return `Up for ${meal(x.start)} ${time}? I'm looking for company nearby on Same Table:`
  return `Got a table${at} for ${meal(x.start)} with someone new. Try Same Table:`
 }
-async function share(text){
- const url=appLink()
+async function share(text,url=appLink()){
  try{
   if(navigator.share)return await navigator.share({title:'Same Table',text,url})
   await navigator.clipboard.writeText(text+' '+url)
@@ -911,6 +913,8 @@ const clicks={
  close:()=>dlg.close(),
  logo:(el,e)=>{e.preventDefault();goHome()},
  'share-plan':()=>state.plan&&share(shareText(state.plan)),
+ 'share-app':()=>share('Lunch with someone new nearby, no dating, free. Try Same Table:',appLink()+'?ref=friend'),
+ 'share-challenge':()=>share('4 lunches, 4 new people: up for the January challenge?',appLink()+'challenge?ref=friend'),
  find:()=>home(),plans:()=>myTable(),profile:()=>profile(),avatar:()=>editFace(),qr:()=>showQR(),
  'food-prefs':()=>{profile();$('#food')?.scrollIntoView?.({block:'center'})},'profile-tab':el=>showTab(el.dataset.tab),
  install:()=>installHelp(),notes:()=>allowNotes(),refresh:()=>request(),

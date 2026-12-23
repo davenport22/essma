@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Same Table · Die Jänner-Challenge: 4 Mittagessen, 4 neue Menschen</title>
+<meta name="description" content="Einen Monat lang einmal pro Woche mittags mit jemandem essen, den du noch nicht kennst. Ums Eck, ohne Planung, kein Dating. Wien, ab Jänner.">
+<meta name="theme-color" content="#c93518">
+<meta property="og:title" content="4 Mittagessen. 4 neue Menschen. Machst du mit?">
+<meta property="og:description" content="Die Same-Table-Challenge in Wien: einmal pro Woche mittags mit jemand Neuem essen. Ums Eck, gratis, kein Dating.">
+<meta property="og:image" content="https://sametable.pages.dev/og-challenge.png">
+<meta property="og:url" content="https://sametable.pages.dev/challenge">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="plate.svg">
+<link rel="stylesheet" href="style.css">
+<style>
+ .ch{display:grid;gap:18px;padding-bottom:8px}
+ .ch-hero{position:relative;overflow:hidden;display:grid;gap:18px;padding:30px 24px 32px;border-radius:var(--r-l);background:var(--accent);color:#fff}
+ .ch-hero::after{content:"";position:absolute;right:-30%;bottom:-40%;width:min(520px,95vw);aspect-ratio:1;border-radius:50%;background:rgb(255 255 255/.08);box-shadow:inset 0 0 0 34px rgb(255 255 255/.05)}
+ .ch-hero>*{position:relative;z-index:1}
+ .ch-eyebrow{font:800 13px/1.3 var(--text);letter-spacing:.14em;text-transform:uppercase;color:#fff;opacity:.92}
+ .ch-hero h1{color:#fff;font-size:clamp(48px,12vw,96px);line-height:.9;letter-spacing:-.055em}
+ .ch-hero h1 em{font-style:normal;color:var(--butter)}
+ .ch-hero p.lead{color:#fff;font-size:clamp(17px,2.4vw,20px);max-width:26em}
+ .ch-cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+ .ch-cta .go{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border-radius:999px;background:var(--butter);color:var(--content);
+  font:800 18px/1 var(--display);letter-spacing:-.01em;text-decoration:none;box-shadow:0 4px 0 var(--butter-edge)}
+ .ch-cta .go:active{transform:translateY(3px);box-shadow:0 1px 0 var(--butter-edge)}
+ .ch-cta small{color:#fff;opacity:.92;font-size:14px}
+ .ch-grid{display:grid;gap:18px}
+ @media (min-width:760px){.ch-grid{grid-template-columns:1fr 1fr}}
+ .ch-card{background:var(--card);border-radius:var(--r-l);padding:24px;box-shadow:var(--shadow);display:grid;gap:14px;align-content:start}
+ .ch-card h2{font-size:clamp(24px,5vw,30px)}
+ .ch-pass{position:relative;background:var(--paper);border-radius:26px;padding:26px 20px 22px;box-shadow:var(--shadow-lift);display:grid;gap:16px;overflow:hidden;transform:rotate(-1.5deg)}
+ .ch-pass::before{content:"";position:absolute;inset:0 0 auto;height:8px;background:repeating-linear-gradient(90deg,var(--accent) 0 18px,var(--butter) 18px 36px)}
+ .ch-pass header{all:unset;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+ .ch-pass header b{color:var(--accent);font:800 13px/1.2 var(--text);letter-spacing:.16em;text-transform:uppercase}
+ .ch-pass header span{font-size:13px;font-weight:700;color:var(--muted)}
+ .ch-stamps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+ .ch-stamps li{list-style:none;display:grid;justify-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--muted)}
+ .ch-stamps i{display:grid;place-items:center;width:100%;max-width:74px;aspect-ratio:1;border-radius:50%;border:2.5px dashed var(--line-strong);font:800 13px/1 var(--display);font-style:normal;color:var(--muted)}
+ .ch-stamps .done i{border:3.5px double var(--accent);color:var(--accent);transform:rotate(-12deg);background:rgb(201 53 24/.06);font-size:12px;letter-spacing:.06em}
+ .ch-pass p{font-size:14px}
+ .ch-steps{margin:0;padding:0;display:grid;gap:12px;counter-reset:s}
+ .ch-steps li{list-style:none;display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:start;color:var(--content)}
+ .ch-steps li::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--lilac);font:800 16px/1 var(--display)}
+ .ch-steps b{display:block;font-family:var(--display);font-size:18px;letter-spacing:-.02em}
+ .ch-steps span{color:var(--muted)}
+ .ch-when{background:var(--butter)}
+ .ch-when p{color:var(--content)}
+ .ch-when .big{font:800 clamp(30px,7vw,44px)/1 var(--display);letter-spacing:-.04em;color:var(--content)}
+ .ch-facts{display:flex;flex-wrap:wrap;gap:8px}
+ .ch-facts span{display:inline-flex;align-items:center;min-height:32px;padding:4px 14px;border-radius:999px;background:var(--lilac);color:var(--content);font:750 14px/1 var(--display)}
+ .ch-share{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+ .ch-share button{min-height:52px;padding:0 24px;border-radius:999px;border:0;background:var(--accent);color:#fff;font:750 17px/1 var(--display);box-shadow:0 4px 0 var(--accent-edge);cursor:pointer}
+ .ch-share button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--accent-edge)}
+ .ch-en{font-size:14px}
+ @media (prefers-reduced-motion:no-preference){.ch-stamps .done i{animation:stamp .5s var(--ease-out) .4s both}}
+ @keyframes stamp{from{transform:rotate(-12deg) scale(1.6);opacity:0}to{transform:rotate(-12deg) scale(1);opacity:1}}
+</style>
+<header><a class="brand" href="/"><img src="plate.svg" width="54" alt="">Same Table</a><small>Wien · ab Jänner</small></header>
+<main class="ch">
+ <section class="ch-hero">
+  <p class="ch-eyebrow">Die Jänner-Challenge</p>
+  <h1>4 Mittagessen.<br><em>4 neue Menschen.</em></h1>
+  <p class="lead">Einen Monat lang einmal pro Woche mittags mit jemandem essen, den du noch nicht kennst. Ums Eck, ohne Planung, kein Dating.</p>
+  <div class="ch-cta"><a class="go" id="go" href="/?ref=challenge">Ich bin dabei →</a><small>Gratis · keine Werbung · läuft im Browser</small></div>
+ </section>
+
+ <div class="ch-grid">
+  <div class="ch-pass" aria-label="Stempelpass mit vier Feldern, eines pro Woche">
+   <header><b>Dein Stempelpass</b><span>Jänner 2027</span></header>
+   <ol class="ch-stamps">
+    <li class="done"><i>EAT!</i>Woche 1</li>
+    <li><i>2</i>Woche 2</li>
+    <li><i>3</i>Woche 3</li>
+    <li><i>4</i>Woche 4</li>
+   </ol>
+   <p>Jedes Mittagessen mit jemand Neuem ist ein Stempel. Vier Wochen, vier Leute, die du sonst nie getroffen hättest.</p>
+  </div>
+
+  <section class="ch-card">
+   <h2>So geht's</h2>
+   <ol class="ch-steps">
+    <li><p><b>Zeit wählen</b><span>Du sagst, wann du mittags frei bist.</span></p></li>
+    <li><p><b>Eine Person, ein Lokal</b><span>Same Table findet jemanden in der Nähe, der auch frei ist, und ein Lokal, das ihr beide zu Fuß erreicht.</span></p></li>
+    <li><p><b>Beide sagen ja</b><span>Dann trefft ihr euch. Café, Beisl, Kebab, egal.</span></p></li>
+   </ol>
+  </section>
+
+  <section class="ch-card ch-when">
+   <h2>Wann &amp; wo</h2>
+   <p class="big">Di &amp; Do, 12:15</p>
+   <p>Rund um Schwarzenbergplatz und Karlsplatz. Zu diesen Zeiten ist sicher jemand da, fürs erste Mal bin ich selbst dabei.</p>
+  </section>
+
+  <section class="ch-card">
+   <h2>Warum?</h2>
+   <p>Weil die Mittagspause vorm Laptop die stillste Stunde des Tages ist. Freunde haben um 12 selten spontan Zeit, Events muss man Tage vorher planen. Eine Stunde mit jemand Neuem ist oft das Beste am Tag.</p>
+   <div class="ch-facts"><span>Immer zu zweit</span><span>Avatare statt Fotos</span><span>Kein Dating</span><span>Gratis</span></div>
+  </section>
+ </div>
+
+ <section class="ch-card">
+  <h2>Allein ist's halb so lustig</h2>
+  <p>Schick die Challenge wem, der mittags auch in der Gegend ist. Je mehr mitmachen, desto sicherer findest du jemanden.</p>
+  <div class="ch-share"><button type="button" id="share">Challenge teilen</button><small id="shared" role="status"></small></div>
+  <p class="ch-en" lang="en">In English: one lunch a week with someone new, for four weeks in January. One person nearby, a place you can both walk to, no dating. Tue &amp; Thu, 12:15, around Schwarzenbergplatz.</p>
+ </section>
+</main>
+<footer><p class="credit">Same Table, gratis und ohne Werbung.</p><span class="legal"><a href="imprint.html">Impressum</a> · <a href="privacy.html#de">Datenschutz</a></span></footer>
+<script src="challenge.js"></script>

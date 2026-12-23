@@ -104,6 +104,16 @@ assistant) continuing the work. Update it at the end of each session.
 - **Posted (2026-12-23):** David posted only in r/wien (German text), not in r/vienna. First numbers the
   same day: 6 visits, 1 sign-up (may be David's own test). r/vienna draft (`?ref=reddit-vienna`) still unused.
 
+- **January challenge (2026-12-23):** page https://sametable.pages.dev/challenge ("4 Mittagessen. 4 neue
+  Menschen.", stamp card, Tue & Thu 12:15 around Schwarzenbergplatz/Karlsplatz, share button). The time is
+  Claude's proposal, easy to change in `app/public/challenge.html` and `flyer.html`. Its "Ich bin dabei" button
+  passes the incoming tag on (`?ref=flyer` stays `flyer`, otherwise `challenge`). Link preview image
+  `app/public/og-challenge.png`. Print flyer A6: https://sametable.pages.dev/flyer and
+  `docs/challenge-flyer-a6.pdf` (QR → `/challenge?ref=flyer`, checked by decoding). Story image 9:16:
+  `docs/challenge-story.png`. Source of both images: `og-source.html` was only a scratch file; to redo them,
+  rebuild a page with the same markup. In the app, the share dialog and Profile → Settings now have
+  "Send the link" (`?ref=friend`) and "Send the January challenge"; the old green QR is now ink-coloured.
+
 ## Next concrete action
 
 David: delete the Worker `essma`; test one real meal on two phones; in early January post in r/wien and

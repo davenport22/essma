@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Same Table · Flyer (A6)</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="plate.svg">
+<link rel="stylesheet" href="style.css">
+<style>
+ /* A6 portrait, 105 × 148 mm. Print: A4 sheet holds four (print "4 pages per sheet") or set paper to A6. */
+ @page{size:105mm 148mm;margin:0}
+ body{background:#ddd;padding:24px 0}
+ .fl{width:105mm;height:148mm;margin:0 auto;position:relative;overflow:hidden;background:var(--accent);color:#fff;display:grid;grid-template-rows:auto 1fr auto;
+  padding:9mm 8mm 7mm;box-shadow:0 10px 40px rgb(0 0 0/.25)}
+ .fl::after{content:"";position:absolute;right:-30mm;top:52mm;width:95mm;aspect-ratio:1;border-radius:50%;background:rgb(255 255 255/.08);box-shadow:inset 0 0 0 9mm rgb(255 255 255/.05)}
+ .fl>*{position:relative;z-index:1}
+ .fl .top{display:flex;align-items:center;justify-content:space-between}
+ .fl .top b{font:800 16pt/1 var(--display);letter-spacing:-.045em;display:flex;align-items:center;gap:2mm}
+ .fl .top img{width:9mm;height:9mm;padding:1.2mm;border-radius:50%;background:#fff;box-sizing:border-box}
+ .fl .top span{font:800 7pt/1 var(--text);letter-spacing:.14em;text-transform:uppercase;opacity:.92}
+ .fl h1{color:#fff;font-size:31pt;line-height:.9;letter-spacing:-.055em;margin-top:7mm}
+ .fl h1 em{font-style:normal;color:var(--butter)}
+ .fl .lead{color:#fff;font-size:9.5pt;line-height:1.4;margin-top:4mm;max-width:62mm}
+ .fl .when{display:inline-block;margin-top:5mm;padding:2.2mm 4mm;border-radius:99px;background:var(--butter);color:var(--content);font:800 11pt/1 var(--display);letter-spacing:-.02em;transform:rotate(-3deg)}
+ .fl .where{color:#fff;font-size:8.5pt;margin-top:2.5mm;opacity:.95}
+ .fl .bottom{display:grid;grid-template-columns:30mm 1fr;gap:4mm;align-items:center;background:var(--paper);color:var(--content);border-radius:5mm;padding:3.5mm}
+ .fl .bottom img{width:30mm;height:30mm;display:block}
+ .fl .bottom b{font:800 12pt/1.05 var(--display);letter-spacing:-.03em;display:block}
+ .fl .bottom p{color:var(--muted);font-size:7.5pt;line-height:1.35;margin-top:1.5mm}
+ .fl .bottom u{text-decoration:none;color:var(--accent);font-weight:800}
+ .hint{width:105mm;margin:14px auto 0;font-size:13px;color:#444}
+ @media print{body{background:none;padding:0}.fl{box-shadow:none;margin:0}.hint{display:none}}
+</style>
+<div class="fl">
+ <div class="top"><b><img src="plate.svg" alt="">Same Table</b><span>Wien · Jänner</span></div>
+ <div>
+  <h1>4 Mittagessen.<br><em>4 neue Menschen.</em></h1>
+  <p class="lead">Einmal pro Woche mittags mit jemandem essen, den du noch nicht kennst. Ums Eck, ohne Planung, kein Dating.</p>
+  <span class="when">Di &amp; Do · 12:15</span>
+  <p class="where">rund um Schwarzenbergplatz &amp; Karlsplatz</p>
+ </div>
+ <div class="bottom"><img src="qr-flyer.svg" alt="QR-Code zur Challenge"><div><b>Scannen &amp; mitmachen</b><p>Gratis, keine Werbung, läuft im Browser.<br><u>sametable.pages.dev/challenge</u></p></div></div>
+</div>
+<p class="hint">Drucken: Papier A6, Ränder „keine“. Auf A4: „4 Seiten pro Blatt“ wählen und zuschneiden.</p>
