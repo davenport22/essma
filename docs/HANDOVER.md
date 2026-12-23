@@ -68,10 +68,10 @@ assistant) continuing the work. Update it at the end of each session.
 - **Sharing (2026-12-23, commit 38e30c3, live):** "Share this seat" (open seat, primary), "Ask friends
   nearby" (search) and "Share your table" (under the ticket). Uses the phone's share sheet, else copies.
   Text: meal, place, time and the app link; never names or location (test in client.test.mjs).
-- **REVIEW_KEY still unset** (checked via API 2026-12-23: no env vars on the Pages project). Without it
+- **REVIEW_KEY: left out on purpose for now** (David, 2026-12-23: first test whether people use it). Still unset (checked via API 2026-12-23: no env vars on the Pages project). Without it
   https://sametable.pages.dev/review.html (reports, hidden points, closing accounts) refuses every key.
   David sets it himself so the key never passes through chat.
-- **Imprint/privacy:** waiting for David's name, postal address and a contact email.
+- **Imprint/privacy filled (2026-12-23):** David Schneiderbauer, 1030 Wien, public contact email in imprint.html and privacy.html. Only postcode and city were given; a full street address is usually expected under § 5 ECG, so add it before a wider launch.
 - **Go-to-market draft:** [docs/go-to-market.md](go-to-market.md). Core idea: density first (one area,
   weekday lunch, groups open to new contacts, partner places). Phase 0 items for Claude, waiting on
   David's go: share link for an open seat, cookie-free usage counts, notification check.
