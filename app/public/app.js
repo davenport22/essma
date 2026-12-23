@@ -31,6 +31,18 @@ defaultWindow()
 const main=$('main')
 const label=globalThis.STATIC_SITE?'Demo':['127.0.0.1','localhost'].includes(globalThis.location?.hostname)?'Local':'Live'
 const store=typeof localStorage==='object'?localStorage:{getItem(){},setItem(){}}
+// Link tag (?ref=reddit-wien): kept on this device so totals per tag can be counted (visits, sign-ups,
+// tables, meals). Only the tag goes to the server, never anything about the person. It leaves the address bar.
+const source=(()=>{
+ const tag=(globalThis.location?.search||'').match(/[?&]ref=([a-zA-Z0-9-]{1,24})(?:&|#|$)/)?.[1]?.toLowerCase()
+ if(tag && /^[a-z0-9-]{1,24}$/.test(tag)){
+  const first=store.getItem('ref')!==tag
+  store.setItem('ref',tag)
+  globalThis.history?.replaceState?.(null,'',globalThis.location.pathname)
+  if(first && !globalThis.localApi && !globalThis.STATIC_SITE)globalThis.fetch?.('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'visit',src:tag})}).catch(()=>{})
+ }
+ return store.getItem('ref')||'direct'
+})()
 const installed=typeof matchMedia==='function' && matchMedia('(display-mode: standalone)').matches || !!globalThis.navigator?.standalone
 const canNotify=()=>typeof Notification==='function'
 const reminded=new Set()
@@ -78,7 +90,7 @@ function notify(before,after){
 // Cloudflare error pages and empty 403/405/413 answers are not JSON: one plain message instead of a parser error.
 const serverTrouble='Same Table isn’t answering right now. Try again in a minute.'
 async function call(body){
- body={...body,tz:timeZone}
+ body={...body,tz:timeZone,src:source}
  if(globalThis.localApi)return localApi(body)
  if(globalThis.STATIC_SITE)throw Error('Loading…')
  const response=await fetch('/api',{signal:globalThis.AbortSignal?.timeout?.(18000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})

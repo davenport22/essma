@@ -93,10 +93,17 @@ assistant) continuing the work. Update it at the end of each session.
   by "both founders" and have no name, address or email yet. Austrian law requires them
   before a public launch (owner: David).
 
+- **Counting per link (2026-12-23):** a link with `?ref=<tag>` (e.g. `?ref=reddit-wien`) is remembered on
+  that device; the server adds 1 per day, tag and event to table `counts` (events: `visit`, `signup` = first
+  profile, `table` = seat opened, `meal` = table agreed). Totals only, no person, no cookie; visits max 5 per
+  address and hour. Without a tag the source is `direct`. Privacy page says so (EN/DE). Read it in Cloudflare →
+  D1 → `sametable` → Console: `SELECT * FROM counts ORDER BY day DESC, source, event;`
+  (or API action `stats` with REVIEW_KEY, once set). Code: `app/api.mjs` (`sourceOf`, `tally`, `counts`),
+  `app/public/app.js` (`source`), test `app/counts.test.mjs`. 108 tests pass.
+
 ## Next concrete action
 
-David: delete the Worker `essma`; open https://sametable.pages.dev/ on two phones (also to judge the new design) and do one real
-meal flow; add the secret `REVIEW_KEY` (Cloudflare → Workers & Pages → sametable → Settings →
-Variables and Secrets); fill in name, address and email on the imprint and privacy pages.
-Then decide on an own domain. Claude (next session): update imprint/privacy text once David
-gives the details; connect a custom domain via the API once it is on Cloudflare.
+David: delete the Worker `essma`; test one real meal on two phones; in early January post in r/wien and
+r/vienna with the tagged links from `docs/reddit-posts.md`, then check `counts` in the D1 console a few days
+later. Later: full street address in the imprint, REVIEW_KEY, own domain, agreement with the co-founder.
+Claude (next session): read `counts` via the Cloudflare API when David asks; connect a custom domain once bought.

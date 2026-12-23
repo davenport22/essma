@@ -46,7 +46,9 @@ export const schema=[
     account TEXT, username TEXT, password TEXT, expires INTEGER NOT NULL, sent INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0)`,
   'CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account)',
   // Rate limits: key (e.g. 'login:<ip>') → requests in the window that ends at reset.
-  'CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL)'
+  'CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL)',
+  // Totals per day, link tag (?ref=, e.g. reddit-wien) and event. Never linked to a person.
+  'CREATE TABLE IF NOT EXISTS counts (day TEXT NOT NULL, source TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day,source,event))'
 ]
 
 // db(sql,params,'first'|'run') → row | number of changed rows. Adapters below.
@@ -80,6 +82,8 @@ export function store(db) {
     hit:async(key,max,ms,now)=>(await db(`INSERT INTO limits (key,count,reset) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET
       count=CASE WHEN limits.reset<=? THEN 1 ELSE limits.count+1 END, reset=CASE WHEN limits.reset<=? THEN excluded.reset ELSE limits.reset END
       RETURNING count`,[key,now+ms,now,now],'first')).count<=max,
+    count:(day,source,event)=>db('INSERT INTO counts (day,source,event,n) VALUES (?,?,?,1) ON CONFLICT(day,source,event) DO UPDATE SET n=n+1',[day,source,event],'run'),
+    counts:()=>db('SELECT day,source,event,n FROM counts ORDER BY day,source,event',[],'all'),
     clearLimit:key=>db('DELETE FROM limits WHERE key=?',[key],'run'),
     // Whether a limit key (see hit) is still in its window.
     free:key=>db('DELETE FROM limits WHERE key=?',[key],'run'),
@@ -597,6 +601,11 @@ async function loadFirst(st,area,now,get,background,wait){
 // '' to clear the cookie, or undefined to leave it. background(promise) keeps work alive.
 // origin: this page's origin, for passkeys. mail(to,subject,text): sends email; null turns email codes off.
 // google: {id, secret} or null; only tells the app whether to show "Continue with Google".
+// The link tag a visitor came with (?ref=reddit-wien): short, lower case, letters, digits and dashes only.
+export const sourceOf=v=>typeof v==='string' && /^[a-z0-9-]{1,24}$/.test(v) ? v : 'direct'
+const dayOf=t=>new Date(t).toISOString().slice(0,10)
+// Counting never breaks a request.
+const tally=async(st,q,event,now)=>{try{await st.count(dayOf(now),sourceOf(q.src),event)}catch{}}
 export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',get=fetch,wait=9000,origin,mail=null,google=null,ip=''}={}) {
   let action
   try {
@@ -612,6 +621,15 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
           page:clean(q.page,120),agent:clean(q.agent,120)}))
       }
       return {status:200,body:{ok:true}}
+    }
+    if(q.action==='visit') {
+      // First visit of a browser with a link tag; a few per address and hour count.
+      if(await st.hit('visit:'+ip,5,3600000,now)) await tally(st,q,'visit',now)
+      return {status:200,body:{ok:true}}
+    }
+    if(q.action==='stats') {
+      if(!reviewKey || reviewKey.length<24 || !same(String(q.key||''),reviewKey)) throw new Refused('Wrong review key.',403)
+      return {status:200,body:{counts:await st.counts()}}
     }
     if(q.action==='review' || q.action==='review-close') {
       // Only with the operator key (REVIEW_KEY, at least 24 characters).
@@ -673,14 +691,20 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     }
     if(!id) return q.action==='read' ? {status:200,body:signedOut} :
       {status:401,body:{...signedOut,error:'Please sign in.'}}
-    let area
+    let area, firstProfile=false
     const body=await apply(st,async state=>{
+      // A sign-up counts once the person has made their profile (any sign-in method).
+      firstProfile=q.action==='profile' && !state.users?.[id]
       if(!live)return update(state,id,q,now)
       const loc=(q.action==='settings' || q.action==='profile') && q.loc!==undefined
         ?position(q.loc):state.users[id]?.loc
       area=await localMap(st,loc,now)
       return update(state,id,q,now,area.venues)
     })
+    // Tables put up and meals agreed, per link tag.
+    if(firstProfile && body.me) await tally(st,q,'signup',now)
+    if(q.action==='post') await tally(st,q,'table',now)
+    if(q.action==='join' || q.action==='yes' && body.plan?.status==='confirmed') await tally(st,q,'meal',now)
     if(live && body.me?.located && (!body.plan || body.plan.status==='waiting')) {
       body.mapStatus=await mapStatus(area,area.loc,now,gate(st))
       if(body.mapStatus==='loading' && await loadFirst(st,area,now,get,background,wait)) {

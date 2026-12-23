@@ -1,6 +1,6 @@
 # Reddit posts for Same Table (drafts, updated 2026-12-23)
 
-Link in every post: https://sametable.pages.dev/
+Link in every post: https://sametable.pages.dev/ with a tag per subreddit (?ref=reddit-wien, ?ref=reddit-vienna) so visits, sign-ups, tables and meals can be counted per post (totals only; see HANDOVER, "Counting per link").
 
 Pattern (agreed with David): open with a situation readers recognise, not with the app and not with
 "loneliness"; say why the usual ways don't fit; then the answer; for Vienna "from January around
@@ -34,7 +34,7 @@ Funktioniert natürlich nur, wenn genug Leute in einer Gegend sind -> ich bin ab
 
 Mich interessiert ehrlich gesagt am meisten, was euch davon abhalten würde.
 
-https://sametable.pages.dev/
+https://sametable.pages.dev/?ref=reddit-wien
 
 ## r/wien (English)
 
@@ -50,7 +50,7 @@ Of course it only works with enough people in one area -> from January I´m back
 
 Honestly most curious what would stop you from using it.
 
-https://sametable.pages.dev/
+https://sametable.pages.dev/?ref=reddit-wien
 
 ---
 
@@ -68,7 +68,7 @@ It needs people in the same area to work, so starting small -> from January I´m
 
 What would make you actually go - and what would put you off?
 
-https://sametable.pages.dev/
+https://sametable.pages.dev/?ref=reddit-vienna
 
 ## r/vienna (Deutsch)
 
@@ -84,7 +84,7 @@ Braucht natürlich Leute in derselben Gegend, deshalb fang ich klein an -> ab J�
 
 Was würde euch wirklich hingehen lassen - und was abschrecken?
 
-https://sametable.pages.dev/
+https://sametable.pages.dev/?ref=reddit-vienna
 
 ---
 
