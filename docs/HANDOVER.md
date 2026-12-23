@@ -1,6 +1,6 @@
 # Handover: Same Table (solo)
 
-Status: 2026-12-23. Owner: David. This file is the checkpoint for anyone (person or
+Status: 2026-12-23, live. Owner: David. This file is the checkpoint for anyone (person or
 assistant) continuing the work. Update it at the end of each session.
 
 ## Where things stand
@@ -35,6 +35,11 @@ assistant) continuing the work. Update it at the end of each session.
   Claude has an API token (Pages Edit, D1 Edit, read for the rest) saved as a network secret
   of the cloud environment "same-table". It cannot change Workers Builds settings, and a
   direct upload from the cloud session fails (the proxy replaces Cloudflare's upload token).
+- **Live check (2026-12-23, commit f1d115c, Cloudflare build success):** in a browser as two new
+  people near Hauptbahnhof: password sign-up, profile, location, real cafés on the first screen
+  (Espresso Joschi, Ringsmuth, Das Lokal im Hof), host opens a seat, guest sees and joins it, both
+  see "Table set" with each other's name. QR code decodes to the live address. Test accounts and
+  plans were deleted from the live database afterwards (place cache kept).
 - Open: a nicer address (own domain, or rename the workers.dev subdomain
   "davenport-agent-marketplace", which other Workers of David share).
 - Repository is public (David's choice, 2026-12-23) before the co-founder agreement exists:
@@ -46,7 +51,8 @@ assistant) continuing the work. Update it at the end of each session.
 
 ## Next concrete action
 
-David: Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git →
-davenport22/essma, project name `sametable`, settings as in DEPLOY.md step 2 (skip step 1, the
-database exists). Then Claude: add the `DB` binding, redeploy, set up and test live (sign-up,
-places, join). David: add the secret `REVIEW_KEY` in the dashboard (DEPLOY.md step 4).
+David: open https://essma.davenport-agent-marketplace.workers.dev/ on two phones and do one real
+meal flow; add the secret `REVIEW_KEY` (Cloudflare → Workers & Pages → essma → Settings →
+Variables and Secrets); fill in name, address and email on the imprint and privacy pages.
+Then decide on an own domain. Claude (next session): update imprint/privacy text once David
+gives the details; connect a custom domain via the API once it is on Cloudflare.
