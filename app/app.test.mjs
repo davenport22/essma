@@ -206,8 +206,8 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  const {id}=run('A',{...post,place:5}).plan
  ctx.snapshot=run('B')
  runInNewContext('state=snapshot;render();editFace()',ctx)
- assert.match(main.innerHTML,/Tables & cafés nearby/)
- assert.match(main.innerHTML,/Cafés nearby/)
+ assert.match(main.innerHTML,/Tables & places nearby/)
+ assert.match(main.innerHTML,/Places to eat nearby/)
  // Map links point at the café's coordinates, so a chain opens the right branch.
  assert.match(main.innerHTML,/google\.com\/maps\/search\/[^"/]+\/@\d+\.\d{5},\d+\.\d{5},19z"/)
  // Anywhere in the world: name at the café's coordinates (never a city name glued on), so a chain opens the right branch.
@@ -218,7 +218,7 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  assert.equal(runInNewContext('destination({name:"Aida",lat:48.2079,lon:16.3776})',ctx),'48.20790,16.37760')
  runInNewContext('state.window=[start,end];render()',ctx)
  assert.match(main.innerHTML,/Open here<\/button>/)
- assert.match(main.innerHTML,/Choose from all nearby cafés →/)
+ assert.match(main.innerHTML,/Choose from all places nearby →/)
  assert.doesNotMatch(main.innerHTML,/＋ Open a seat|Choose a place/)
  // R4: gender stays editable on the home screen before posting (select revealed by Change).
  assert.match(main.innerHTML,/Your gender: <b>\w+<\/b> · <button class="link" data-action="edit-gender">Change/)
@@ -780,9 +780,10 @@ test('Live places: when Overpass and Nominatim fail, known places stay and we wa
  const down=async()=>{calls++;return {ok:false}}
  const s=initial(), far={lat:48.30,lon:16.50}, quick=async()=>{}
  assert.deepEqual(await fetchMissing(s,far,down,now,quick),[])
- assert.equal(calls,4)
+ // Overpass twice, then Nominatim for cafés, restaurants and fast food.
+ assert.equal(calls,5)
  assert.deepEqual(await fetchMissing(s,far,down,now+60000,quick),[])
- assert.equal(calls,4)
+ assert.equal(calls,5)
 })
 test('Team review needs the key, lists reports and points, and closes an account',async()=>{
  const {DatabaseSync}=await import('node:sqlite')
@@ -823,7 +824,7 @@ test('Live places: Nominatim fills in when Overpass is busy, without marking til
  }
  const s=initial(), here={lat:48.15,lon:16.25}
  const found=await fetchMissing(s,here,get,now,async()=>{},undefined,undefined,memoryGate())
- assert.equal(urls.filter(u=>u.startsWith(nominatim)).length,2)
+ assert.equal(urls.filter(u=>u.startsWith(nominatim)).length,3) // cafés, restaurants, fast food
  assert.ok(!urls.some(u=>u.includes('48.15,')||u.includes('16.25,')))
  learnPlaces(s,found,now)
  assert.equal(Object.keys(s.venues).length,2)
@@ -952,7 +953,7 @@ test('The live entry offers GPS before signup and omits the walkthrough',async()
  for(const file of ['ui.js','app.js'])runInNewContext(readFileSync(new URL('./public/'+file,import.meta.url),'utf8'),ctx)
  await new Promise(resolve=>setImmediate(resolve))
  const entry=querySelector('main').innerHTML
- assert.match(entry,/Preview cafés near me/)
+ assert.match(entry,/Preview places near me/)
  assert.doesNotMatch(entry,/Try the demo|Sample|pilot/i)
  assert.equal(actions.length,1)
  runInNewContext('findNearby()',ctx)

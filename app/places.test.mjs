@@ -71,7 +71,7 @@ test('Nominatim is skipped while the shared limit is used up',async()=>{
  assert.equal(res.body.mapStatus,'loading')
  assert.ok(urls.length>0)
  assert.ok(!urls.some(u=>u.startsWith(nominatim)))
- const again=await nearby(st,{t:now+3000,get:async url=>{urls.push(url);return {ok:false}}})
+ const again=await nearby(st,{t:now+3000,wait:4000,get:async url=>{urls.push(url);return {ok:false}}})
  assert.ok(urls.some(u=>u.startsWith(nominatim)))
  assert.equal(again.body.mapStatus,'unavailable')
 })

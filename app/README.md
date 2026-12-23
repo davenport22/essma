@@ -116,7 +116,7 @@ account was closed (R26) can sign up again under a new name.
 
 ## Live places
 
-Cafés and restaurants around each person load live from OpenStreetMap through the public
+Cafés, restaurants and fast-food places around each person load live from OpenStreetMap through the public
 Overpass API (`live-places.mjs`): when someone opens the app or shares a location, the
 server (or, in the browser demo, the browser) asks for the 2 × 2 km map tiles around them
 in one request. Only the tile area is sent, never the exact location. If Overpass has not

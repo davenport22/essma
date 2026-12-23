@@ -70,7 +70,7 @@ export async function fetchNearby({lat,lon},get=fetch,pause=ms=>new Promise(r=>s
   const box=[Math.floor((lon-.018)/size.lon)*size.lon,Math.ceil((lat+.012)/size.lat)*size.lat,
     Math.ceil((lon+.018)/size.lon)*size.lon,Math.floor((lat-.012)/size.lat)*size.lat].map(v=>v.toFixed(4)).join(',')
   const rows=[]
-  for(const amenity of ['cafe','restaurant']) {
+  for(const amenity of ['cafe','restaurant','fast_food']) {
     if(amenity!=='cafe') await pause(1100)
     try {
       const res=await get(`${nominatim}?format=jsonv2&amenity=${amenity}&viewbox=${box}&bounded=1&limit=40&extratags=1&addressdetails=1`,

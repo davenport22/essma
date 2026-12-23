@@ -358,7 +358,7 @@ async function guestPlaces(attempt=0){
  const ticket=++guestSearch
  const current=()=>ticket===guestSearch && box?.isConnected && state.signedOut
  if(!guestLocation || !current())return
- if(!attempt)box.textContent='Looking for cafés and restaurants…'
+ if(!attempt)box.textContent='Looking for places to eat…'
  try{
   const result=await call({action:'nearby',loc:guestLocation,walk:guestWalk,from:start,to:end})
   if(!current())return
@@ -416,12 +416,12 @@ function signIn(){
  <div class="hero-copy">
  <p class="eyebrow">Coffee, lunch or dinner · near you</p>
  <h1>One meal,<br><em>two seats.</em></h1>
- <p>Pick a time. We find one person nearby and a café you can both walk to.</p>
+ <p>Pick a time. We find one person nearby and a place to eat you can both walk to.</p>
  <p class="stickers" aria-label="Same Table in short"><span>1 : 1</span><span>Not a dating app</span><span>Free</span></p>
  </div>
  <div class="ticket preview sealed" aria-hidden="true">
  <div class="ticket-head"><b>Table set</b><span>Today · 12:30</span></div>
- <div class="board">${tiles('Kaffeehaus')}</div>
+ <div class="board" id="demoBoard">${tiles(demoPlaces[0])}</div>
  <div class="pair"><div class="avatar">${face(looks[0])}</div><div class="stamp">SET</div><div class="avatar">${face(looks[1])}</div></div>
  </div>
  </section>
@@ -437,13 +437,14 @@ function signIn(){
  <ol class="how">
  <li><b>Pick a time</b> today or tomorrow.</li>
  <li><b>Join an open seat</b> nearby, or we find one person free at the same time.</li>
- <li><b>Both say yes</b> and meet at a public café.</li></ol>
+ <li><b>Both say yes</b> and meet there: a café, a restaurant or a kebab place.</li></ol>
  <p class="trust">Conversation, not dating · Drawn avatars, no photos or ratings · Optional same-gender filter</p>
- <button class="secondary" type="button" id="guestGPS" data-action="find-nearby">${icon('pin')} Preview cafés near me</button>
+ <button class="secondary" type="button" id="guestGPS" data-action="find-nearby">${icon('pin')} Preview places near me</button>
  <small>Browse places without an account. We round your location to about 100 metres. Other diners never see it.</small>
  <div id="guestPlaces" class="stack" role="status"></div>
  </section></div>`
  if(guestLocation)guestPlaces()
+ rotateBoard($('#demoBoard'))
  const join=$('#join'),password=$('#password')
  if(join)join.onsubmit=async e=>{
   e.preventDefault()
@@ -557,9 +558,9 @@ function render(){
  ${gpsMessage?`<small role="status">${gpsMessage}</small>`:''}</div></section>`
  const match=plan?'':`<section class="panel stack match"><h2>${icon('find')} Find company</h2>${foodLine()}
  <button class="primary" data-action="find-someone">Find someone · ${clock(start)}–${clock(end)} →</button>
- <p class="how-short">One person within ${reach} min. We pick the café, you both say yes.</p></section>`
- const empty=`No open seats within ${reach} min yet.${plan?'':' Open one at a café below.'}`
- const tables=`<section class="panel stack tables"><h2>${icon('coffee')} Tables & cafés nearby</h2>
+ <p class="how-short">One person within ${reach} min. We pick the place, you both say yes.</p></section>`
+ const empty=`No open seats within ${reach} min yet.${plan?'':' Open one at a place below.'}`
+ const tables=`<section class="panel stack tables"><h2>${icon('coffee')} Tables & places nearby</h2>
  ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan&&plan.status!=='waiting'?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<p class="empty">${empty}</p>`}${plan?'':nearbyPanel()}</section>`
  main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat near you.</p></div>${banner()}${endedCard()}
  ${bar}<div class="layout${seats.length?' seats':''}">${left}${match}${tables}</div>${feedback()}`
@@ -624,10 +625,10 @@ function nearbyPanel(){
  const current=state.window?.[0]===start && state.window?.[1]===end
  const rows=current?state.nearby:[]
  const message=locating?'Waiting for GPS…':!current?'Refresh to see places for this time.':state.mapStatus==='loading'?'Loading nearby places…':state.mapStatus==='unavailable'?'Map service unavailable. Try again in 90 seconds.':rows.length?'':'No places found for this time. Try a longer walk or another time.'
- return `<div class="stack" id="nearby"><div><h3>Cafés nearby</h3><small>Cafés & restaurants within ${state.me.walk} min · OpenStreetMap</small></div>
+ return `<div class="stack" id="nearby"><div><h3>Places to eat nearby</h3><small>Cafés, restaurants & quick bites within ${state.me.walk} min · OpenStreetMap</small></div>
  ${message?`<small role="status">${message}</small>`:''}
  ${locating?'':rows.slice(0,3).map(v=>`<div class="row venue"><div><strong>${escapeText(v.name)}</strong><br><small>${details(v)}</small></div><button data-action="open-seat" data-venue="${v.i}">Open here</button></div>`).join('')}
- ${!locating && rows.length?'<button data-action="open-seat">Choose from all nearby cafés →</button>':''}
+ ${!locating && rows.length?'<button data-action="open-seat">Choose from all places nearby →</button>':''}
  ${!locating && message?'<button data-action="refresh">Refresh places</button>':''}</div>`
 }
 // Without the real location the app cannot show anything nearby: one simple screen.
@@ -669,7 +670,7 @@ function foodFields(p){
  const body=`<div class="stack"><fieldset><legend>What do you like? <small>(optional)</small></legend><div class="pills">
  ${pill('value=""','Anything is fine',!food.length)}${Object.entries(foodNames).map(([k,t])=>pill(`name="food" value="${k}"`,(k==='coffee'?'☕ ':'')+t,food.includes(k))).join('')}</div></fieldset>
  <fieldset><legend>Diet</legend><div class="segments">${[['any','Anything'],...Object.entries(dietNames)].map(([k,t])=>`<label><input type="radio" name="diet" value="${k}" ${k===diet?'checked':''}>${t}</label>`).join('')}</div></fieldset>
- <small>Only sorts cafés and company, never hides anyone. The person you meet sees it.</small></div>`
+ <small>Only sorts places and company, never hides anyone. The person you meet sees it.</small></div>`
  return p.name?`<div class="food" id="food">${body}</div>`:`<details class="food" id="food"><summary>Food preferences (optional)</summary>${body}</details>`
 }
 // "Anything is fine" clears the other choices; clearing them all selects it again.
@@ -738,7 +739,7 @@ async function openSeat(preferred){
  if(locating)return alert('Wait for your location to update.')
  while(pending)await activeRequest
  if(start<=Date.now() || end-start<1800000)return alert('Choose a future window of at least 30 minutes.')
- if(!await request('read',{},true))return alert('Could not refresh cafés. Try again.')
+ if(!await request('read',{},true))return alert('Could not refresh places. Try again.')
  if(state.plan || state.window?.[0]!==start || state.window?.[1]!==end)return
  if(!state.nearby.length){
   render()
@@ -765,12 +766,12 @@ function seatPair(x){
 }
 // Turn a search into an open seat at a café of your choice, same time.
 function pickNow(id,from,to){
- if(!state.nearby.length)return modal('No cafés available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
+ if(!state.nearby.length)return modal('No places available','<p>None found yet. The first time in a new area, places near you can take up to 20 seconds to load: try again shortly. Otherwise choose a longer walk or another time.</p>')
  modal('Open a seat instead',`<strong>${when({start:from,end:to})}</strong>${picker(state.nearby)}<label class="check"><input type="checkbox" id="late">Joining after the start is OK</label><p>We stop searching and open a seat there. The first person nearby to join gets it.</p><button class="primary" data-action="switch" data-id="${id}" data-from="${from}" data-to="${to}">Open a seat here</button>`)
 }
 async function switchToSeat(id,from,to){
  const choice=venue(),late=$('#late').checked
- if(!Number.isInteger(choice))return alert('Choose a café.')
+ if(!Number.isInteger(choice))return alert('Choose a place.')
  if(await request('cancel',{id}))request('post',{start:from,end:to,place:choice,pick:false,late,same})
 }
 function post(place,pick,late=false){if(locating)return alert("Wait for GPS to finish.");request('post',{start,end,place,pick,late,same})}
@@ -788,7 +789,7 @@ function planView(x){
  let content=''
  if(x.status==='proposal'){
   const who=escapeText(x.person?.name||'They')
-  content=!x.options.length?'<p>No suitable café remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
+  content=!x.options.length?'<p>No suitable place remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
   content+=`<small>Reply by ${clock(x.start-900000)} your time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
  if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'
@@ -801,7 +802,7 @@ function planView(x){
  }
  // Walking directions in Google Maps (app or web) to this exact café; OpenStreetMap as an alternative.
  const map=`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination(x.place))}&travelmode=walking`
- const cafe=x.place?.name||'Café'
+ const cafe=x.place?.name||'Table'
  main.innerHTML=`<div class="narrow stack">${banner()}<div class="ticket" id="ticket">
  <div class="ticket-head"><h2>Table set</h2><span>${when(x)}</span></div>
  <div class="board" role="img" aria-label="${escapeText(cafe)}">${tiles(cafe)}</div>
@@ -821,6 +822,18 @@ function tiles(text){
  return text.toUpperCase().split(/\s+/).filter(Boolean).map(w=>`<span class="word">${[...w].map(c=>`<span class="tile">${escapeText(c)}</span>`).join('')}</span>`).join('')
 }
 // Signature moment, once per meal: the letters flap into place, then the SET stamp lands.
+// The landing ticket shows every kind of place: it flaps to the next one every few seconds.
+const demoPlaces=['Kebab Haus','Trattoria','Pho 88','Kaffeehaus','Burger Bar','Taco Loco']
+function rotateBoard(board,i=0){
+ if(!board?.isConnected || typeof setTimeout!=='function' || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
+ setTimeout(()=>{
+  if(!board.isConnected || document.hidden)return rotateBoard(board,i)
+  const next=(i+1)%demoPlaces.length
+  board.innerHTML=tiles(demoPlaces[next])
+  board.querySelectorAll('.tile').forEach((t,k)=>{t.style.animationDelay=k*35+'ms';t.classList.add('turn')})
+  rotateBoard(board,next)
+ },3800)
+}
 const flapDrum='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&'
 function flapIn(ticket,id){
  if(typeof ticket?.querySelectorAll!=='function' || !ticket.classList)return
