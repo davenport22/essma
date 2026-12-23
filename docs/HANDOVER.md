@@ -101,8 +101,8 @@ assistant) continuing the work. Update it at the end of each session.
   (or API action `stats` with REVIEW_KEY, once set). Code: `app/api.mjs` (`sourceOf`, `tally`, `counts`),
   `app/public/app.js` (`source`), test `app/counts.test.mjs`. 108 tests pass.
 
-- **Posted (2026-12-23):** David posted on Reddit. First numbers the same day: r/wien 6 visits, 1 sign-up
-  (may be David's own test); nothing yet from r/vienna.
+- **Posted (2026-12-23):** David posted only in r/wien (German text), not in r/vienna. First numbers the
+  same day: 6 visits, 1 sign-up (may be David's own test). r/vienna draft (`?ref=reddit-vienna`) still unused.
 
 ## Next concrete action
 
