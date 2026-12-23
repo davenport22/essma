@@ -18,61 +18,61 @@ not planned for now.
 
 ## r/wien (Deutsch)
 
-**Titel:** Mittagessen am Schreibtisch, weil allein ins Lokal komisch ist und um 12 nie wer Zeit hat?
+**Titel:** Spontan mit jemand Neuem Mittag essen, ohne Dating-App: würdet ihr das nutzen?
 
-Kennt ihr das? Freunde haben mittags nie spontan Zeit, Kollegen sind immer dieselben, und für ein Mittagessen will niemand eine Dating-App oder ein Event, das man drei Tage vorher planen muss. Also wird's wieder das Weckerl vorm Laptop.
+Mittags essen viele allein, obwohl sie nichts dagegen hätten, mit jemandem zu reden. Freunde haben selten spontan Zeit, und Dinner-Gruppen oder Events muss man Tage vorher planen.
 
-Dafür gibt's jetzt **Same Table**: Du sagst, wann du Zeit hast, und es findet **eine** Person in der Nähe, die auch gerade frei ist, plus ein Lokal, zu dem ihr beide gehen könnt. Café, Beisl, Kebab, egal. Zu zweit, gezeichnete Avatare statt Fotos, kein Dating. Gratis, keine Werbung, läuft im Browser.
+Dafür hab ich Same Table gebaut, eine kleine Web-App. Man gibt an, wann man Zeit hat, und sie findet eine Person in der Nähe, die zur selben Zeit frei ist, dazu ein Lokal, das für beide zu Fuß erreichbar ist. Immer zu zweit, gezeichnete Avatare statt Fotos, kein Dating, keine Werbung, kostenlos.
 
-Klappt natürlich nur, wenn genug Leute in der Nähe sind. Ab Jänner bin ich wieder rund um den **Schwarzenbergplatz** und dort mittags aktiv. Wer in der Gegend arbeitet oder wohnt: Probiert's aus.
+Funktionieren kann das nur, wenn genug Leute in derselben Gegend sind. Ab Jänner bin ich mittags regelmäßig rund um den Schwarzenbergplatz.
 
-Würdet ihr sowas nutzen? Und wenn nicht, was hält euch ab?
+Mich interessiert vor allem, was euch davon abhalten würde.
 
-👉 https://sametable.pages.dev/
+https://sametable.pages.dev/
 
 ## r/wien (English)
 
-**Title:** Lunch at your desk because eating out alone feels odd and nobody's free at noon?
+**Title:** Lunch with someone new, spontaneous and without a dating app: would you use that?
 
-Sound familiar? Friends are never free at short notice, colleagues are always the same people, and nobody wants a dating app or an event planned three days ahead just for lunch. So it's a sandwich in front of the laptop again.
+A lot of people eat lunch alone even though they wouldn't mind some company. Friends are rarely free at short notice, and dinner groups or events need planning days ahead.
 
-**Same Table** is for that: say when you're free and it finds **one** person nearby who's free too, plus a place you can both walk to. Café, Beisl, kebab, anything. One-on-one, drawn avatars instead of photos, not dating. Free, no ads, runs in the browser.
+So I built Same Table, a small web app. You say when you're free, and it finds one person nearby who's free at the same time, plus a place you can both walk to. Always one-on-one, drawn avatars instead of photos, no dating, no ads, free.
 
-It only works with enough people nearby. From January I'm back around **Schwarzenbergplatz** and active there at lunchtime. If you work or live around there, give it a try.
+It only works with enough people in one area. From January I'll be around Schwarzenbergplatz at lunchtime regularly.
 
-Would you use something like this? If not, what would stop you?
+I'm mostly curious what would stop you from using it.
 
-👉 https://sametable.pages.dev/
+https://sametable.pages.dev/
 
 ---
 
 ## r/vienna (English)
 
-**Title:** New-ish in Vienna and still eating lunch alone most days?
+**Title:** For people who usually eat lunch alone in Vienna: would a one-on-one lunch app work for you?
 
-You've been here a few months, you know your colleagues, maybe a flatmate. Everyone else is busy at noon. Meetups are on fixed evenings, dating apps want dates, and walking into a Beisl alone still feels weird.
+If you're fairly new here or work remotely, lunch is often the hour you spend alone. Meetups are in the evening, dinner groups need booking ahead, and dating apps are the wrong tool for a lunch break.
 
-**Same Table** is a free web app for exactly that gap: pick a time and it finds **one** person nearby who's also free, plus a place you can both walk to: café, kebab, ramen, whatever. One-on-one, drawn avatars instead of photos, explicitly not dating. No ads, no download.
+I built Same Table for that. You pick a time, and it finds one person nearby who's free then, plus a place you can both walk to, from cafés to kebab places. One-on-one, drawn avatars instead of photos, not a dating app. Free, no ads, nothing to install.
 
-It needs people in the same area, so it starts in one spot: from January there's someone active at lunchtime around **Schwarzenbergplatz**. If you're nearby, try it.
+It needs people in the same area, so I'm starting small: from January I'll be around Schwarzenbergplatz at lunchtime.
 
-What would make you actually go, or stop you from going?
+What would make you actually go, and what would put you off?
 
-👉 https://sametable.pages.dev/
+https://sametable.pages.dev/
 
 ## r/vienna (Deutsch)
 
-**Titel:** Seit ein paar Monaten in Wien und isst mittags meistens allein?
+**Titel:** Für alle, die in Wien mittags meist allein essen: würde eine App für Mittagessen zu zweit für euch funktionieren?
 
-Du bist seit ein paar Monaten hier, kennst deine Kollegen, vielleicht eine Mitbewohnerin. Alle anderen haben um 12 keine Zeit. Meetups sind an fixen Abenden, Dating-Apps wollen Dates, und allein ins Beisl fühlt sich immer noch komisch an.
+Wer noch nicht lange hier ist oder im Homeoffice arbeitet, verbringt die Mittagspause oft allein. Meetups sind am Abend, Dinner-Gruppen muss man vorher buchen, und Dating-Apps passen nicht zu einer Mittagspause.
 
-**Same Table** ist eine Gratis-Web-App genau für diese Lücke: Du wählst eine Zeit, sie findet **eine** Person in der Nähe, die auch frei ist, plus ein Lokal, zu dem ihr beide gehen könnt: Café, Kebab, Ramen, egal. Zu zweit, gezeichnete Avatare statt Fotos, kein Dating. Keine Werbung, kein Download.
+Dafür hab ich Same Table gebaut. Man wählt eine Zeit, und die App findet eine Person in der Nähe, die dann frei ist, dazu ein Lokal, das beide zu Fuß erreichen, vom Café bis zum Kebabstand. Zu zweit, gezeichnete Avatare statt Fotos, keine Dating-App. Kostenlos, keine Werbung, nichts zu installieren.
 
-Es braucht Leute in derselben Gegend, darum startet es an einem Ort: Ab Jänner ist mittags rund um den **Schwarzenbergplatz** jemand aktiv. Wenn du in der Nähe bist, probier's aus.
+Es braucht Leute in derselben Gegend, deshalb fange ich klein an: Ab Jänner bin ich mittags rund um den Schwarzenbergplatz.
 
-Was würde dich wirklich hingehen lassen, oder davon abhalten?
+Was würde euch dazu bringen hinzugehen, und was würde euch abschrecken?
 
-👉 https://sametable.pages.dev/
+https://sametable.pages.dev/
 
 ---
 
