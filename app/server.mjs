@@ -11,7 +11,7 @@ const types={'app-qr.svg':'image/svg+xml','index.html':'text/html','style.css':'
   'app.js':'text/javascript','plate.svg':'image/svg+xml','manifest.webmanifest':'application/manifest+json',
   'sw.js':'text/javascript','review.html':'text/html','review.js':'text/javascript',
   'privacy.html':'text/html','imprint.html':'text/html','display.woff2':'font/woff2',
-  'icon-192.png':'image/png','challenge.html':'text/html','challenge.js':'text/javascript','flyer.html':'text/html','qr-flyer.svg':'image/svg+xml','og-challenge.png':'image/png','icon-512.png':'image/png','apple-touch-icon.png':'image/png'}
+  'icon-192.png':'image/png','challenge.html':'text/html','challenge.js':'text/javascript','de.js':'text/javascript','i18n.js':'text/javascript','flyer.html':'text/html','qr-flyer.svg':'image/svg+xml','og-challenge.png':'image/png','icon-512.png':'image/png','apple-touch-icon.png':'image/png'}
 // Local testing with LOCAL_MAIL=1: email codes are printed here instead of being sent.
 const localMail=process.env.LOCAL_MAIL==='1' ? async(to,subject,text)=>console.log(`Mail to ${to}: ${subject}\n${text}`) : null
 // Google sign-in locally: the same OAuth client with redirect URI http://localhost:<port>/api/google.

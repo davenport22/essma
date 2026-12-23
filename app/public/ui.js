@@ -5,6 +5,11 @@ const topNames=['green','blue','gold','red','purple','navy']
 // Words for the drawn avatar, so people can spot each other in a busy café.
 function describe(a){
  const [style,h,,c,glasses,beard,stubble]=a
+ if(globalThis.LANG==='de'){
+  const colour=['dunkelbraune','rotbraune','blonde','graue','kastanienbraune','schwarze'][h],len=['lange ','kurze ','lockige ','',''][style]
+  const top=['grünes','blaues','goldenes','rotes','lila','marineblaues'][c]
+  return [style===4?'Glatze':style===3?`${colour} Haare im Dutt`:`${len}${colour} Haare`,glasses&&'Brille',beard?'Bart':stubble&&'Dreitagesbart',`ein ${top} Oberteil`].filter(Boolean).join(', ')
+ }
  return [style===4?'no hair':style===3?`${hairColours[h]} hair in a bun`:`${hairNames[style]} ${hairColours[h]} hair`,glasses&&'glasses',beard?'a beard':stubble&&'stubble',`a ${topNames[c]} top`].filter(Boolean).join(', ')
 }
 const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')

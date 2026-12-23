@@ -131,6 +131,17 @@ assistant) continuing the work. Update it at the end of each session.
   address, so anyone signed in on the old address signs in once more. Later, with an own domain: add it to project
   `bissn`, point the redirect there, and the `sametable` project can be deleted once nobody uses the old address.
 
+- **German with a Viennese tone + English (2026-12-23):** app.js still renders English; `app/public/i18n.js` swaps
+  every shown text (text nodes, aria-label/placeholder/title/alt, alert/confirm/prompt, shares, notifications) for
+  German from `app/public/de.js` (`DE` exact texts, `DE_PATTERNS` for texts with changing parts). German is the default
+  on German-language phones, else English; the choice is saved on the device (footer switch, Profile → Settings →
+  "Sprache · Language"). Names, places and typed text stay as written. `<option>`s without value keep their English
+  value (the server expects it). Avatar description in German in `ui.js`. Coverage: a scripted walk through all screens
+  in German left only names and places in English; `app/i18n.test.mjs` checks language choice, patterns and that every
+  server message has a German version. New texts in app.js need a German entry in `de.js`, else they show in English.
+  Tone: Viennese in headings, buttons and short notes ("Auf an Bissn, zu zweit.", "Passt, fix!", "Setz di dazu"),
+  plain German for errors, account and privacy.
+
 ## Next concrete action
 
 David: check and buy a Bissn domain (bissn.at/.app/.com) and @bissn handles; delete the Worker `essma`; test one real meal on two phones; in early January post in r/wien and

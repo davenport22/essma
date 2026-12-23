@@ -70,6 +70,7 @@ function banner(){
  return key?`<p class="notice"><span>${html}</span><button class="link close" aria-label="Dismiss" data-action="hide-banner" data-key="${key}">✕</button></p>`:''
 }
 function note(title,body){
+ if(globalThis.tr){title=tr(title);body=tr(body)}
  if(!canNotify() || Notification.permission!=='granted')return
  try {new Notification(title,{body,icon:'plate.svg'})}
  catch {navigator.serviceWorker?.ready.then(reg=>reg.showNotification(title,{body,icon:'plate.svg'})).catch(()=>{})}
@@ -282,7 +283,7 @@ function addEmail(change,password){
   codeStep(e.target,current===undefined?{}:{current},()=>{})
  }
 }
-const day=t=>new Date(t).toLocaleDateString('en-GB',{timeZone,day:'numeric',month:'short',year:'numeric'})
+const day=t=>new Date(t).toLocaleDateString(globalThis.LANG==='de'?'de-AT':'en-GB',{timeZone,day:'numeric',month:'short',year:'numeric'})
 // Removed here, and the phone's password manager is told so it can drop it too (where supported).
 async function removePasskey(id){
  if(!confirm('Remove this passkey? You can no longer sign in with it.'))return
@@ -534,6 +535,7 @@ function render(){
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack" id="account"><h2>${icon('key')} Sign-in</h2><p class="loading">Loading sign-in options…</p></div>`}
   <div class="panel narrow stack"><h2>Tell a friend</h2><p>Bissn only works with people nearby. Send it to someone who's free at lunch around you too.</p><button type="button" class="primary" data-action="share-app">${icon('share')} Send the link</button><button type="button" class="secondary" data-action="share-challenge">Send the January challenge</button></div>
   <div class="panel narrow stack"><h2>Support Bissn</h2><p>Bissn is free and has no ads. If it brought you a good meal, you can chip in. Optional, and it changes nothing in the app.</p><a class="button tip" href="https://ko-fi.com/davidschneiderbauer" target="_blank" rel="noopener noreferrer">♥ Donate on Ko-fi</a></div>
+  <div class="panel narrow stack" translate="no"><h2>Sprache · Language</h2><div class="split" role="group" aria-label="Sprache · Language"><button type="button" data-action="lang" data-lang="de" aria-pressed="${globalThis.LANG==='de'}">Deutsch</button><button type="button" data-action="lang" data-lang="en" aria-pressed="${globalThis.LANG!=='de'}">English</button></div></div>
   <div class="panel narrow stack"><h2>This device</h2><button type="button" data-action="install">Install guide</button>${signOut}</div>
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Bissn holds about you, or delete your account.</p>
   <button type="button" data-action="download-data">Download my data</button>
@@ -712,7 +714,7 @@ function when(x){
 // For things that already happened: Today, Yesterday or the date.
 function pastWhen(x){
  const d=date(x.start),now=Date.now()
- const label=d===date(now)?'Today':d===date(now-86400000)?'Yesterday':new Date(x.start).toLocaleDateString('en-GB',{timeZone,weekday:'short',day:'numeric',month:'short'})
+ const label=d===date(now)?'Today':d===date(now-86400000)?'Yesterday':new Date(x.start).toLocaleDateString(globalThis.LANG==='de'?'de-AT':'en-GB',{timeZone,weekday:'short',day:'numeric',month:'short'})
  return `${label} · ${clock(x.start)}–${clock(x.end)}`
 }
 // My table → History. Newest first; the server already left out internal steps and blocked people.
@@ -810,6 +812,7 @@ function shareText(x){
  return `Got a table${at} for ${meal(x.start)} with someone new. Try Bissn:`
 }
 async function share(text,url=appLink()){
+ text=globalThis.tr?globalThis.tr(text):text
  try{
   if(navigator.share)return await navigator.share({title:'Bissn',text,url})
   await navigator.clipboard.writeText(text+' '+url)
@@ -913,6 +916,7 @@ const clicks={
  close:()=>dlg.close(),
  logo:(el,e)=>{e.preventDefault();goHome()},
  'share-plan':()=>state.plan&&share(shareText(state.plan)),
+ lang:el=>globalThis.setLang?.(el.dataset.lang),
  'share-app':()=>share('Lunch with someone new nearby, no dating, free. Try Bissn:',appLink()+'?ref=friend'),
  'share-challenge':()=>share('4 lunches, 4 new people: up for the January challenge?',appLink()+'challenge?ref=friend'),
  find:()=>home(),plans:()=>myTable(),profile:()=>profile(),avatar:()=>editFace(),qr:()=>showQR(),
