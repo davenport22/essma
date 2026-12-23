@@ -8,8 +8,11 @@ Schwarzenbergplatz" instead of a fixed date; end with a question to the communit
 David personally.
 
 Read each subreddit's rules first; some only allow self-promotion in a weekly thread or after asking
-the mods. Order: r/SideProject → r/alphaandbetausers / r/roastmystartup → in early January r/wien and
-r/vienna → r/MakeNewFriendsHere.
+the mods.
+
+**Plan (David, 2026-12-23): start in Vienna only, r/wien and r/vienna in early January.** r/SideProject
+is too broad for this (David uses it for another project). The other drafts below stay as a reserve,
+not planned for now.
 
 ---
 
