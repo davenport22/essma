@@ -20,7 +20,7 @@ export const sessionCookie=session=>'session='+session+
 export const googleClient=env=>env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ?
   {id:env.GOOGLE_CLIENT_ID,secret:env.GOOGLE_CLIENT_SECRET} : null
 // Email codes go out through Resend once a domain is verified there: secrets RESEND_API_KEY
-// and MAIL_FROM (for example "Same Table <hello@example.at>"). Without them email codes stay off.
+// and MAIL_FROM (for example "Bissn <hello@example.at>"). Without them email codes stay off.
 function mailer(env) {
   if(!env.RESEND_API_KEY || !env.MAIL_FROM) return null
   return async(to,subject,text)=>{

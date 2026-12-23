@@ -3,7 +3,7 @@
  document.getElementById('go').href='/?ref='+(tag?tag.toLowerCase():'challenge')
  document.getElementById('share').addEventListener('click',async()=>{
   const url=location.origin+'/challenge?ref=shared', text='4 Mittagessen, 4 neue Menschen: machst du im Jänner mit?'
-  try{ if(navigator.share){await navigator.share({title:'Same Table Challenge',text,url});return}
+  try{ if(navigator.share){await navigator.share({title:'Bissn Challenge',text,url});return}
    await navigator.clipboard.writeText(text+' '+url); document.getElementById('shared').textContent='Link kopiert, einfach in einen Chat einfügen.'
   }catch(e){ if(e&&e.name!=='AbortError')prompt('Link kopieren:',url) }
  })

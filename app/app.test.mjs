@@ -185,7 +185,7 @@ test('Client renders onboarding, seats, avatar editor and confirmed plan',async(
  assert.match(main.innerHTML,/First name/)
  ctx.PublicKeyCredential=function(){}
  runInNewContext('state={me:null,signedOut:true,emailLogin:false,googleLogin:false};joining=true;render()',ctx)
- assert.match(main.innerHTML,/Join Same Table/)
+ assert.match(main.innerHTML,/Join Bissn/)
  assert.match(main.innerHTML,/type="password"/)
  assert.match(main.innerHTML,/>Passkey</)
  assert.doesNotMatch(main.innerHTML,/type="email"|Google/)
@@ -524,7 +524,7 @@ test('Passkeys: sign up without a password, sign in, refuse replays, forgeries a
  assert.equal((await spare.signUp(q=>call(q,made.session))).status,200)
  assert.equal((await call({action:'passkey-remove',id:key.id},made.session)).status,200)
  assert.equal((await call({action:'account'},made.session)).body.account.passkeys.length,1)
- assert.equal((await phone.signIn(call)).body.error,'This passkey is not registered with Same Table.')
+ assert.equal((await phone.signIn(call)).body.error,'This passkey is not registered with Bissn.')
  assert.equal((await spare.signIn(call)).status,200)
  const [kept]=(await call({action:'account'},made.session)).body.account.passkeys
  const other=await (await passkey()).signUp(call,'otherperson')
@@ -544,7 +544,7 @@ test('Passkeys: sign up without a password, sign in, refuse replays, forgeries a
  const evil=Buffer.from(JSON.stringify({type:'webauthn.get',challenge:'x',origin:'https://evil.example'})).toString('base64url')
  assert.equal((await spare.signIn(call,{edit:q=>({...q,clientData:evil})})).status,400)
  assert.equal((await (await passkey('https://evil.example')).signIn(call)).status,400)
- assert.equal((await (await passkey()).signIn(call)).body.error,'This passkey is not registered with Same Table.')
+ assert.equal((await (await passkey()).signIn(call)).body.error,'This passkey is not registered with Bissn.')
  // A key that counts must keep counting up.
  assert.equal((await spare.signIn(call,{counter:5})).status,200)
  assert.equal((await spare.signIn(call,{counter:3})).body.error,'Passkey check failed. Try again.')

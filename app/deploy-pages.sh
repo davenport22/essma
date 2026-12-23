@@ -1,5 +1,5 @@
 #!/bin/sh
-# Test, package and deploy Same Table to Cloudflare Pages (project same-table, production).
+# Test, package and deploy Bissn to Cloudflare Pages (project same-table, production).
 # Needs esbuild (brew install esbuild) and wrangler logged in. Run: sh app/deploy-pages.sh
 set -eu
 cd "$(dirname "$0")/.."

@@ -1,4 +1,4 @@
-# Same Table
+# Bissn
 
 Run from the repository root with Node 22.5 or newer (tested on 22 and 26). No package install or credentials required.
 
@@ -6,7 +6,7 @@ Run from the repository root with Node 22.5 or newer (tested on 22 and 26). No p
 node app/server.mjs
 ```
 
-Open [Same Table](http://localhost:4173/) in a normal window and
+Open [Bissn](http://localhost:4173/) in a normal window and
 [Same Place](http://localhost:4173/same-place) in a private window.
 Use `localhost`, not `127.0.0.1`: browsers refuse passkeys on an IP address.
 Start with `LOCAL_MAIL=1 node app/server.mjs` to try email codes; the server prints each code.
@@ -33,7 +33,7 @@ deploys by itself after the tests pass.
 Visitors can check their area without registering. The browser requests location
 only after a tap, rounds the fix and sends it to the API. Only a coarse area goes
 to the map service. An anonymous search returns venue information only.
-A Same Table account is required to share a seat or plan. The QR code on the start page
+A Bissn account is required to share a seat or plan. The QR code on the start page
 (`app-qr.svg`) must point to the live address; regenerate it when the address changes (DEPLOY.md).
 
 `sh app/deploy-pages.sh` is the manual alternative (needs esbuild and `wrangler login`): it
@@ -60,7 +60,7 @@ Free-plan limits to watch: 100,000 function requests a day (the open app asks ev
 3 seconds, so roughly 80 hours of app use a day), D1 5 million rows read and 100,000
 written a day. Optional variables: `PASSWORD_ITERATIONS` (default 100000; lower it only if
 sign-up fails with a CPU limit error) and `LIVE_PLACES=0`. Email codes need the secrets
-`RESEND_API_KEY` and `MAIL_FROM` (for example `Same Table <hello@your-domain>`), which work
+`RESEND_API_KEY` and `MAIL_FROM` (for example `Bissn <hello@your-domain>`), which work
 only once a domain is verified in Resend. Google sign-in needs `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET` from a Google Cloud OAuth client (type web application, redirect URI
 `https://<site>/api/google`; add `http://localhost:4173/api/google` to try it locally with the
@@ -84,7 +84,7 @@ Three ways in, each with its own username: **password**, **passkey** or **Google
   added and last use, and can remove it. The last way to sign in cannot be removed. After a
   removal the browser's password manager is told (`signalUnknownCredential`, where supported);
   otherwise people delete it in the phone's Passwords app.
-- **Google:** code flow with PKCE, no Google script on our pages. Same Table asks only for
+- **Google:** code flow with PKCE, no Google script on our pages. Bissn asks only for
   `openid email`. A Google account with a confirmed email joins an account that already
   confirmed that address; otherwise it gets a new account and a username made from the email.
 

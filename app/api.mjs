@@ -401,7 +401,7 @@ async function passkeyCreate(st,q,origin,now,signedIn) {
 async function passkeyLogin(st,q,origin,now) {
   const {clientData,auth,counter}=await ceremony(st,q,'webauthn.get',origin,now)
   const pk=await st.passkey(String(q.id||''))
-  if(!pk) throw new Refused('This passkey is not registered with Same Table.')
+  if(!pk) throw new Refused('This passkey is not registered with Bissn.')
   const signed=new Uint8Array(auth.length+32)
   signed.set(auth)
   signed.set(new Uint8Array(await crypto.subtle.digest('SHA-256',clientData)),auth.length)
@@ -441,8 +441,8 @@ async function sendCode(st,q,now,mail,signedIn,signedInAt,iterations,ip,backgrou
   if(!purpose) return {sent:true}
   const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0')
   await st.putCode({email,hash:await sha(email+':'+code),purpose,account,username:name,password,expires:now+10*minute},now)
-  background(mail(email,purpose==='login'?'Your Same Table sign-in code':'Confirm your email for Same Table',
-    `Your Same Table code is ${code}. It works for 10 minutes.\n\nIf you didn’t ask for it, ignore this email.`)
+  background(mail(email,purpose==='login'?'Your Bissn sign-in code':'Confirm your email for Bissn',
+    `Your Bissn code is ${code}. It works for 10 minutes.\n\nIf you didn’t ask for it, ignore this email.`)
     .catch(error=>console.error('Email code not sent:',error.message)))
   return {sent:true}
 }
@@ -467,8 +467,8 @@ async function checkCode(st,q,now,signedIn,mail,ip,background) {
     const a=await st.accountById(signedIn)
     if(await st.setEmail(signedIn,email)!==1) throw new Refused('This email belongs to another account.')
     // The old address hears about the change, in case it was not its owner.
-    if(a.email && mail) background(mail(a.email,'Your Same Table email was changed',
-      `The email of your Same Table account ${a.username} is now ${email}.\n\nIf you didn’t do this, sign in with your password or a passkey and change it back.`)
+    if(a.email && mail) background(mail(a.email,'Your Bissn email was changed',
+      `The email of your Bissn account ${a.username} is now ${email}.\n\nIf you didn’t do this, sign in with your password or a passkey and change it back.`)
       .catch(error=>console.error('Email change notice not sent:',error.message)))
     return signedIn
   }

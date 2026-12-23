@@ -48,8 +48,8 @@ const canNotify=()=>typeof Notification==='function'
 const reminded=new Set()
 function installHelp(){
  store.setItem('installHelp','seen')
- modal('Add to home screen',`<p>Add Same Table for faster access. Keep it open to see new plans, replies and reminders.</p>
- <div class="stack"><strong>iPhone</strong><p>Open this page in Safari → tap Share <span aria-hidden="true">⎙</span> → Add to Home Screen → open Same Table from there.</p>
+ modal('Add to home screen',`<p>Add Bissn for faster access. Keep it open to see new plans, replies and reminders.</p>
+ <div class="stack"><strong>iPhone</strong><p>Open this page in Safari → tap Share <span aria-hidden="true">⎙</span> → Add to Home Screen → open Bissn from there.</p>
  <strong>Android</strong><p>Open this page in Chrome → tap the menu ⋮ → Install app (or Add to Home screen).</p></div>
  <p>You can also use your browser. This guide stays under Profile.</p>
  <button class="primary" data-action="close">Got it</button>`)
@@ -88,7 +88,7 @@ function notify(before,after){
 }
 // Local server: POST to api. Static site (GitHub Pages): the same model runs in this browser.
 // Cloudflare error pages and empty 403/405/413 answers are not JSON: one plain message instead of a parser error.
-const serverTrouble='Same Table isn’t answering right now. Try again in a minute.'
+const serverTrouble='Bissn isn’t answering right now. Try again in a minute.'
 async function call(body){
  body={...body,tz:timeZone,src:source}
  if(globalThis.localApi)return localApi(body)
@@ -197,19 +197,19 @@ function deviceName(){
  return browser?system+' · '+browser:system
 }
 function passkeyError(e){
- alert(e.name==='NotAllowedError'?'Passkey cancelled or timed out.':e.name==='InvalidStateError'?'This device already has a Same Table passkey.':e.message)
+ alert(e.name==='NotAllowedError'?'Passkey cancelled or timed out.':e.name==='InvalidStateError'?'This device already has a Bissn passkey.':e.message)
 }
 // New account (username given) or one more passkey for the signed-in account.
 async function createPasskey(username){
  const o=await call({action:'passkey-options',mode:'create',...(username?{username}:{})})
- const cred=await navigator.credentials.create({publicKey:{challenge:bytes(o.challenge),rp:{id:o.rpId,name:'Same Table'},
+ const cred=await navigator.credentials.create({publicKey:{challenge:bytes(o.challenge),rp:{id:o.rpId,name:'Bissn'},
   user:{id:new TextEncoder().encode(o.userId),name:o.name,displayName:o.name},
   // The account's passkeys: a phone that already holds one refuses (InvalidStateError) instead of replacing it.
   excludeCredentials:(o.excludeCredentials||[]).map(id=>({type:'public-key',id:bytes(id)})),
   pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
   authenticatorSelection:{residentKey:'required',userVerification:'required'},attestation:'none',timeout:300000}})
  const r=cred.response
- if(!r.getPublicKey?.())throw Error('This browser can’t save passkeys for Same Table. Update it or use Safari or Chrome.')
+ if(!r.getPublicKey?.())throw Error('This browser can’t save passkeys for Bissn. Update it or use Safari or Chrome.')
  return request('passkey-create',{id:cred.id,clientData:b64(r.clientDataJSON),authData:b64(r.getAuthenticatorData()),
   publicKey:b64(r.getPublicKey()),alg:r.getPublicKeyAlgorithm(),name:deviceName()})
 }
@@ -331,7 +331,7 @@ async function deleteAccount(){
  <button class="primary" ${danger}>Delete my account</button></form>`)
  $('#deleteForm').onsubmit=async e=>{
   e.preventDefault()
-  if(!confirm('Delete your Same Table account for good?'))return
+  if(!confirm('Delete your Bissn account for good?'))return
   if(await request('delete-account',Object.fromEntries(new FormData(e.target)))){farewell='Your account was deleted.';render()}
  }
 }
@@ -400,7 +400,7 @@ function joinForm(){
  const methods=['password',...(hasPasskeys()?['passkey']:[]),...(state.googleLogin?['google']:[])]
  if(!methods.includes(joinMethod))joinMethod='password'
  const tabs=methods.length>1?`<div class="tabs days" role="group" aria-label="Sign-in method">${methods.map(m=>`<button type="button" aria-pressed="${m===joinMethod}" data-action="join-method" data-method="${m}">${methodNames[m]}</button>`).join('')}</div>`:''
- if(joinMethod==='google')return tabs+'<p>Use your Google account. Same Table only receives your email address.</p>'+googleButton()
+ if(joinMethod==='google')return tabs+'<p>Use your Google account. Bissn only receives your email address.</p>'+googleButton()
  const mail=state.emailLogin,password=joinMethod==='password'
  return tabs+`<form class="stack" id="join">
  <label>Username<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9._\\-]+" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
@@ -426,10 +426,10 @@ function signIn(){
  main.innerHTML=`<div class="entry">
  <section class="hero">
  <div class="hero-copy">
- <p class="eyebrow">Coffee, lunch or dinner · near you</p>
+ <p class="eyebrow">Auf an Bissn? · Coffee, lunch or dinner near you</p>
  <h1>One meal,<br><em>two seats.</em></h1>
  <p>Pick a time. We find one person nearby and a place to eat you can both walk to.</p>
- <p class="stickers" aria-label="Same Table in short"><span>1 : 1</span><span>Not a dating app</span><span>Free</span></p>
+ <p class="stickers" aria-label="Bissn in short"><span>1 : 1</span><span>Not a dating app</span><span>Free</span></p>
  </div>
  <div class="ticket preview sealed" aria-hidden="true">
  <div class="ticket-head"><b>Table set</b><span>Today · 12:30</span></div>
@@ -440,8 +440,8 @@ function signIn(){
  <div class="stack panel account-access">
  ${farewell?`<p role="status" class="done">${icon('check')} ${farewell}</p>`:''}
  <p class="kicker">${joining?'Create account':'Account access'}</p>
- <h2>${joining?'Join Same Table':'Sign in'}</h2>
- <p>${joining?'Choose how you sign in. Every account has its own username.':'Continue to your Same Table account.'}</p>
+ <h2>${joining?'Join Bissn':'Sign in'}</h2>
+ <p>${joining?'Choose how you sign in. Every account has its own username.':'Continue to your Bissn account.'}</p>
  ${joining?joinForm():signInForm()}
  <p class="switch">${joining?'Already registered?':'Need an account?'} <button type="button" class="link" data-action="switch-form">${joining?'Sign in':'Create an account'}</button></p></div>
  <section class="discover stack">
@@ -487,7 +487,7 @@ function goHome(){
 }
 // Large QR code, easy to scan from another phone.
 function showQR(){
- modal('Share Same Table',`<img class="qr-large" src="app-qr.svg" alt="QR code that opens Same Table">
+ modal('Share Bissn',`<img class="qr-large" src="app-qr.svg" alt="QR code that opens Bissn">
  <p>Point a phone camera at the code. It opens <b>${escapeText(location.host)}</b>.</p>
  <button type="button" class="primary" data-action="share-app">${icon('share')} Send the link</button>
  <button type="button" class="secondary" data-action="share-challenge">Send the January challenge</button>`)
@@ -532,10 +532,10 @@ function render(){
   <div role="tabpanel" id="tab-profile" aria-labelledby="tab-profile-label" ${profileTab==='profile'?'':'hidden'}><p class="narrow tab-note">What other diners see. Helps your guest recognise you.</p>${form}</div>
   <div role="tabpanel" id="tab-settings" aria-labelledby="tab-settings-label" ${profileTab==='settings'?'':'hidden'}><p class="narrow tab-note">Only you see this.</p>
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack" id="account"><h2>${icon('key')} Sign-in</h2><p class="loading">Loading sign-in options…</p></div>`}
-  <div class="panel narrow stack"><h2>Tell a friend</h2><p>Same Table only works with people nearby. Send it to someone who's free at lunch around you too.</p><button type="button" class="primary" data-action="share-app">${icon('share')} Send the link</button><button type="button" class="secondary" data-action="share-challenge">Send the January challenge</button></div>
-  <div class="panel narrow stack"><h2>Support Same Table</h2><p>Same Table is free and has no ads. If it brought you a good meal, you can chip in. Optional, and it changes nothing in the app.</p><a class="button tip" href="https://ko-fi.com/davidschneiderbauer" target="_blank" rel="noopener noreferrer">♥ Donate on Ko-fi</a></div>
+  <div class="panel narrow stack"><h2>Tell a friend</h2><p>Bissn only works with people nearby. Send it to someone who's free at lunch around you too.</p><button type="button" class="primary" data-action="share-app">${icon('share')} Send the link</button><button type="button" class="secondary" data-action="share-challenge">Send the January challenge</button></div>
+  <div class="panel narrow stack"><h2>Support Bissn</h2><p>Bissn is free and has no ads. If it brought you a good meal, you can chip in. Optional, and it changes nothing in the app.</p><a class="button tip" href="https://ko-fi.com/davidschneiderbauer" target="_blank" rel="noopener noreferrer">♥ Donate on Ko-fi</a></div>
   <div class="panel narrow stack"><h2>This device</h2><button type="button" data-action="install">Install guide</button>${signOut}</div>
-  ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Same Table holds about you, or delete your account.</p>
+  ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Bissn holds about you, or delete your account.</p>
   <button type="button" data-action="download-data">Download my data</button>
   <button type="button" data-action="delete-account" ${danger}>Delete account</button></div>`}</div>`
   if(p.name && !globalThis.STATIC_SITE)showAccount()
@@ -805,13 +805,13 @@ const appLink=()=>(globalThis.location?.origin||'https://sametable.pages.dev')+'
 const meal=t=>{const h=Number(clock(t).slice(0,2));return h<11?'coffee':h<15?'lunch':h>=17?'dinner':'a bite'}
 function shareText(x){
  const at=x.place?' at '+x.place.name:'', time=(date(x.start)===date(Date.now())?'today ':'tomorrow ')+clock(x.start)
- if(x.status==='open')return `Free seat for ${meal(x.start)}${at}, ${time}. Join me on Same Table:`
- if(x.status==='waiting')return `Up for ${meal(x.start)} ${time}? I'm looking for company nearby on Same Table:`
- return `Got a table${at} for ${meal(x.start)} with someone new. Try Same Table:`
+ if(x.status==='open')return `Free seat for ${meal(x.start)}${at}, ${time}. Join me on Bissn:`
+ if(x.status==='waiting')return `Up for ${meal(x.start)} ${time}? I'm looking for company nearby on Bissn:`
+ return `Got a table${at} for ${meal(x.start)} with someone new. Try Bissn:`
 }
 async function share(text,url=appLink()){
  try{
-  if(navigator.share)return await navigator.share({title:'Same Table',text,url})
+  if(navigator.share)return await navigator.share({title:'Bissn',text,url})
   await navigator.clipboard.writeText(text+' '+url)
   toast('Copied. Paste it in a chat.')
  }catch(e){if(e?.name!=='AbortError')prompt('Copy this and send it:',text+' '+url)}
@@ -894,7 +894,7 @@ function flapIn(ticket,id){
  setTimeout(()=>{if(!ticket.isConnected)return;ticket.classList.add('sealed');navigator.vibrate?.([12,50,18])},140+all.length*30+6*62+60)
 }
 function showMe(){
- modal('Hold up your phone',`<div class="sign"><div class="spot">${face(state.me.look)}</div><b>${escapeText(state.me.name)}</b><p>Same Table · ${escapeText(state.plan.place.name)}</p></div>`)
+ modal('Hold up your phone',`<div class="sign"><div class="spot">${face(state.me.look)}</div><b>${escapeText(state.me.name)}</b><p>Bissn · ${escapeText(state.plan.place.name)}</p></div>`)
 }
 // Your own seat or search ran out: say so kindly instead of letting it vanish.
 function endedCard(){
@@ -913,7 +913,7 @@ const clicks={
  close:()=>dlg.close(),
  logo:(el,e)=>{e.preventDefault();goHome()},
  'share-plan':()=>state.plan&&share(shareText(state.plan)),
- 'share-app':()=>share('Lunch with someone new nearby, no dating, free. Try Same Table:',appLink()+'?ref=friend'),
+ 'share-app':()=>share('Lunch with someone new nearby, no dating, free. Try Bissn:',appLink()+'?ref=friend'),
  'share-challenge':()=>share('4 lunches, 4 new people: up for the January challenge?',appLink()+'challenge?ref=friend'),
  find:()=>home(),plans:()=>myTable(),profile:()=>profile(),avatar:()=>editFace(),qr:()=>showQR(),
  'food-prefs':()=>{profile();$('#food')?.scrollIntoView?.({block:'center'})},'profile-tab':el=>showTab(el.dataset.tab),
@@ -924,7 +924,7 @@ const clicks={
  'find-nearby':()=>findNearby(),'guest-places':()=>guestPlaces(),
  'join-method':el=>{joinMethod=el.dataset.method;render()},'switch-form':()=>{joining=!joining;render()},
  forgot:()=>forgotPassword(),'passkey-sign-in':el=>signInPasskey(el),
- 'sign-out':()=>{if(confirm('Sign out of Same Table on this device?'))request('logout')},
+ 'sign-out':()=>{if(confirm('Sign out of Bissn on this device?'))request('logout')},
  day:el=>setDay(el.dataset.day),locate:()=>locate(),
  'open-seat':el=>openSeat(el.dataset.venue===undefined?undefined:Number(el.dataset.venue)),
  'find-someone':()=>post(null,false),'edit-gender':()=>showGender(),

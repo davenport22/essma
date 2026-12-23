@@ -1,4 +1,4 @@
-# Handover: Same Table (solo)
+# Handover: Bissn (formerly Same Table, solo)
 
 Status: 2026-12-23, live. Owner: David. This file is the checkpoint for anyone (person or
 assistant) continuing the work. Update it at the end of each session.
@@ -114,9 +114,18 @@ assistant) continuing the work. Update it at the end of each session.
   rebuild a page with the same markup. In the app, the share dialog and Profile → Settings now have
   "Send the link" (`?ref=friend`) and "Send the January challenge"; the old green QR is now ink-coloured.
 
+- **Renamed to Bissn (2026-12-23, David):** "Same Table" felt generic; "Essma" collides with ESSMA (European
+  Stadium and Safety Management Association, own app, likely essma.eu) and ESMA (EU regulator). Web searches found
+  no app, place, company or trademark "Bissn"; registers (EUIPO, Austrian Patent Office) and domains (bissn.at /
+  .app / .com) and @bissn handles were NOT checked (hosts blocked here) -> David checks. Trademark: file in classes 9
+  and 45, not 43 ("Bissn" = a bite, may count as descriptive for food). Slogan "Auf an Bissn?". All app texts,
+  manifest, imprint, privacy, challenge, flyer and images now say Bissn; app UI stays English for now (German/Viennese
+  UI proposed). Still at https://sametable.pages.dev/ until a domain is bought; then connect it and redirect.
+  Docs (Reddit drafts, council notes) keep the old name as history.
+
 ## Next concrete action
 
-David: delete the Worker `essma`; test one real meal on two phones; in early January post in r/wien and
+David: check and buy a Bissn domain (bissn.at/.app/.com) and @bissn handles; delete the Worker `essma`; test one real meal on two phones; in early January post in r/wien and
 r/vienna with the tagged links from `docs/reddit-posts.md`, then check `counts` in the D1 console a few days
 later. Later: full street address in the imprint, REVIEW_KEY, own domain, agreement with the co-founder.
 Claude (next session): read `counts` via the Cloudflare API when David asks; connect a custom domain once bought.

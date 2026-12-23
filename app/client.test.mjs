@@ -80,7 +80,7 @@ test('Error pages that are not JSON give one plain message',async()=>{
   const c=client({fetch:async()=>reply})
   await tick()
   assert.match(c.main.innerHTML,/Couldn’t connect/)
-  await assert.rejects(c.run('call({action:"read"})'),{message:'Same Table isn’t answering right now. Try again in a minute.'})
+  await assert.rejects(c.run('call({action:"read"})'),{message:'Bissn isn’t answering right now. Try again in a minute.'})
  }
  const c=client({fetch:async()=>({ok:false,status:400,json:async()=>({error:'Choose a valid time.'})})})
  await tick()
@@ -285,8 +285,8 @@ test('Sharing a seat, a search or a table sends meal, place and time, never name
  const t=Date.now()+3600000
  const x=JSON.stringify({id:'m1',start:t,end:t+3600000,place:{name:'Kebab Haus',lat:48.2,lon:16.3},person:{name:'Bea'}})
  const seat=c.run(`shareText({...${x},status:'open'})`)
- assert.match(seat,/^Free seat for (coffee|lunch|dinner|a bite) at Kebab Haus, (today|tomorrow) \d\d:\d\d\. Join me on Same Table:$/)
- assert.match(c.run(`shareText({...${x},status:'waiting'})`),/I'm looking for company nearby on Same Table/)
+ assert.match(seat,/^Free seat for (coffee|lunch|dinner|a bite) at Kebab Haus, (today|tomorrow) \d\d:\d\d\. Join me on Bissn:$/)
+ assert.match(c.run(`shareText({...${x},status:'waiting'})`),/I'm looking for company nearby on Bissn/)
  const table=c.run(`shareText({...${x},status:'confirmed'})`)
  assert.match(table,/^Got a table at Kebab Haus/)
  for(const text of [seat,table])assert.doesNotMatch(text,/Bea|48\.2|16\.3/)

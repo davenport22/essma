@@ -46,7 +46,7 @@ export function parse(json) {
 }
 
 // Fetch the area; try the next public instance if one is busy. Failure returns null.
-const agent={'User-Agent':'SameTable/0.2 (github.com/davenport22/essma)'}
+const agent={'User-Agent':'Bissn/0.3 (github.com/davenport22/essma)'}
 export async function fetchArea(tiles,get=fetch) {
   for(const url of endpoints) {
     try {

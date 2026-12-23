@@ -28,7 +28,7 @@ export async function handle(req,res,port) {
   if(req.method==='GET' && req.url==='/same-place'){
     const html=readFileSync(new URL('./public/index.html',import.meta.url),'utf8')
     res.setHeader('Content-Type','text/html; charset=utf-8')
-    return res.end(html.replaceAll('Same Table','Same Place')
+    return res.end(html.replaceAll('Bissn','Same Place')
       .replace('<link rel="manifest" href="manifest.webmanifest">',''))
   }
   if(req.method==='GET' && req.url.split('?')[0]==='/api/google') {

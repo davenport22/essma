@@ -1,2 +1,2 @@
-{"name":"Same Table","short_name":"Same Table","description":"Share a meal with one person nearby.","display":"standalone","start_url":"./","scope":"./","theme_color":"#f5f1ff","background_color":"#f5f1ff",
+{"name":"Bissn","short_name":"Bissn","description":"Share a meal with one person nearby.","display":"standalone","start_url":"./","scope":"./","theme_color":"#f5f1ff","background_color":"#f5f1ff",
 "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"},{"src":"plate.svg","sizes":"any","type":"image/svg+xml"}]}
