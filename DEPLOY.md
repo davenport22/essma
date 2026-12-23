@@ -3,6 +3,12 @@
 Free plan, no install on your computer. Cloudflare builds from GitHub: after this one-time
 setup, every push to `main` runs the tests and goes live by itself. About 15 minutes.
 
+> **Live setup (2026-12-23):** Same Table runs as the Cloudflare **Worker** `essma`
+> (https://essma.davenport-agent-marketplace.workers.dev/), connected to GitHub with Workers Builds.
+> Everything is in `wrangler.jsonc`: build command (tests, then `build-static`), static files
+> from `_site`, the `/api` Worker (`app/pages-worker.mjs`) and the D1 database `sametable`.
+> A push to `main` deploys. The Pages steps below remain an alternative.
+
 ## 1. Database (D1)
 
 Cloudflare dashboard → **Storage & Databases** → **D1 SQL Database** → **Create**.

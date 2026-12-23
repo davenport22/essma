@@ -28,16 +28,15 @@ assistant) continuing the work. Update it at the end of each session.
 
 ## Not done / blockers
 
-- Not live yet (2026-12-23). Done on David's Cloudflare account by Claude with an API token
-  (Pages Edit, D1 Edit, saved as a network secret of the cloud environment "same-table"):
-  D1 database `sametable` (id 5d203157-457e-425f-8e0f-949a4e29d178, Western Europe).
-  A direct upload from the cloud session does not work: its network proxy replaces the
-  upload token Cloudflare hands out, so `/pages/assets/check-missing` answers
-  "Authorization failed". The empty direct-upload project was deleted again.
-  Way chosen: Cloudflare builds from GitHub. David connects the repository once in the
-  dashboard (DEPLOY.md step 2, project name `sametable`); Claude then adds the D1 binding
-  and starts the build through the API.
-- QR code and docs point to https://sametable.pages.dev/ (works once step 2 uses that name).
+- Cloudflare (2026-12-23): David connected GitHub `essma` to a Cloudflare **Worker** named `essma`
+  (Workers Builds, deploy command `npx wrangler deploy`). Claude added `wrangler.jsonc` (build
+  command, assets `_site`, `/api` Worker, D1 `sametable` id 5d203157-457e-425f-8e0f-949a4e29d178).
+  Address: https://essma.davenport-agent-marketplace.workers.dev/ ; QR code points there.
+  Claude has an API token (Pages Edit, D1 Edit, read for the rest) saved as a network secret
+  of the cloud environment "same-table". It cannot change Workers Builds settings, and a
+  direct upload from the cloud session fails (the proxy replaces Cloudflare's upload token).
+- Open: a nicer address (own domain, or rename the workers.dev subdomain
+  "davenport-agent-marketplace", which other Workers of David share).
 - Repository is public (David's choice, 2026-12-23) before the co-founder agreement exists:
   get that agreement in writing soon, or set the repository to private until it does.
 - Not tested on two real phones.
