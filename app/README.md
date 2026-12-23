@@ -241,3 +241,10 @@ intervals and days off. It rejects known closures during the meal. Missing
 hours and unsupported schedules (for example public holiday exceptions)
 are labelled **Check hours**. Never treat a schedule as a live opening guarantee.
 
+
+## Design
+
+`public/style.css` holds the design system (tokens at the top, contrast figures in comments).
+Display font: Bricolage Grotesque (variable weight, Latin subset, `public/display.woff2`), by
+Mathieu Triay, SIL Open Font License 1.1, from the npm package `@fontsource-variable/bricolage-grotesque`.
+Signature moment: the "Table set" ticket (`tiles()` and `flapIn()` in `public/app.js`), once per meal.

@@ -410,17 +410,17 @@ function signInForm(){
 }
 function signIn(){
  main.innerHTML=`<div class="entry">
- <section class="discover stack">
+ <section class="hero">
+ <div class="hero-copy">
+ <p class="eyebrow">Vienna · cafés near you</p>
  <h1>One meal,<br><em>two seats.</em></h1>
  <p>Find a café in Vienna and someone nearby to share a meal with.</p>
- <button class="secondary" type="button" id="guestGPS" data-action="find-nearby">${icon('pin')} Preview cafés near me</button>
- <small>Browse places without an account. We round your location to about 100 metres. Other diners never see it.</small>
- <ol class="how">
- <li>Pick a time today or tomorrow.</li>
- <li>Join an open seat nearby, or we find one person free at the same time.</li>
- <li>Both say yes and meet at a public café.</li></ol>
- <p class="trust">Conversation, not dating · Drawn avatars, no photos or ratings · Optional same-gender filter</p>
- <div id="guestPlaces" class="stack" role="status"></div>
+ </div>
+ <div class="ticket preview sealed" aria-hidden="true">
+ <div class="ticket-head"><b>Table set</b><span>Today · 12:30</span></div>
+ <div class="board">${tiles('Kaffeehaus')}</div>
+ <div class="pair"><div class="avatar">${face(looks[0])}</div><div class="stamp">SET</div><div class="avatar">${face(looks[1])}</div></div>
+ </div>
  </section>
  <div class="stack panel account-access">
  ${farewell?`<p role="status" class="done">${icon('check')} ${farewell}</p>`:''}
@@ -428,7 +428,18 @@ function signIn(){
  <h2>${joining?'Join Same Table':'Sign in'}</h2>
  <p>${joining?'Choose how you sign in. Every account has its own username.':'Continue to your Same Table account.'}</p>
  ${joining?joinForm():signInForm()}
- <p class="switch">${joining?'Already registered?':'Need an account?'} <button type="button" class="link" data-action="switch-form">${joining?'Sign in':'Create an account'}</button></p></div></div>`
+ <p class="switch">${joining?'Already registered?':'Need an account?'} <button type="button" class="link" data-action="switch-form">${joining?'Sign in':'Create an account'}</button></p></div>
+ <section class="discover stack">
+ <h2>How it works</h2>
+ <ol class="how">
+ <li><b>Pick a time</b> today or tomorrow.</li>
+ <li><b>Join an open seat</b> nearby, or we find one person free at the same time.</li>
+ <li><b>Both say yes</b> and meet at a public café.</li></ol>
+ <p class="trust">Conversation, not dating · Drawn avatars, no photos or ratings · Optional same-gender filter</p>
+ <button class="secondary" type="button" id="guestGPS" data-action="find-nearby">${icon('pin')} Preview cafés near me</button>
+ <small>Browse places without an account. We round your location to about 100 metres. Other diners never see it.</small>
+ <div id="guestPlaces" class="stack" role="status"></div>
+ </section></div>`
  if(guestLocation)guestPlaces()
  const join=$('#join'),password=$('#password')
  if(join)join.onsubmit=async e=>{
@@ -786,9 +797,12 @@ function planView(x){
  }
  // Walking directions in Google Maps (app or web) to this exact café; OpenStreetMap as an alternative.
  const map=`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination(x.place))}&travelmode=walking`
- main.innerHTML=`<div class="narrow stack">${banner()}<div class="ticket arrive"><h2>Table set</h2>
+ const cafe=x.place?.name||'Café'
+ main.innerHTML=`<div class="narrow stack">${banner()}<div class="ticket" id="ticket">
+ <div class="ticket-head"><h2>Table set</h2><span>${when(x)}</span></div>
+ <div class="board" role="img" aria-label="${escapeText(cafe)}">${tiles(cafe)}</div>
  <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">SET</div><div class="avatar">${face(x.person.look)}</div></div>
- <p>You and ${escapeText(x.person.name)}</p>${place(x)}</div>
+ <p class="with">You and ${escapeText(x.person.name)}</p><div class="stub">${place(x)}</div></div>
  <div class="panel stack"><h2>Find each other</h2>
  <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small>${likes(x.person)}</div></div>
  <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button data-action="show-me">Show my avatar</button></div>
@@ -796,6 +810,36 @@ function planView(x){
  <h3>Quick messages</h3>${x.messages.map(t=>`<p><b>${t.mine?'You':escapeText(x.person.name)}</b> · ${messages[t.code]}${t.at?` <small>${clock(t.at)}</small>`:''}</p>`).join('')||'<small>No messages yet. Tap one when you arrive.</small>'}
  <div class="split">${messages.map((t,i)=>`<button data-action="message" data-id="${x.id}" data-code="${i}">${t}</button>`).join('')}</div>
  ${actions}</div>${historyPanel()}</div>`
+ flapIn($('#ticket'),x.id)
+}
+// The café name on a split-flap board, like the old departure boards: one tile per letter, words kept whole.
+function tiles(text){
+ return text.toUpperCase().split(/\s+/).filter(Boolean).map(w=>`<span class="word">${[...w].map(c=>`<span class="tile">${escapeText(c)}</span>`).join('')}</span>`).join('')
+}
+// Signature moment, once per meal: the letters flap into place, then the SET stamp lands.
+const flapDrum='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&'
+function flapIn(ticket,id){
+ if(typeof ticket?.querySelectorAll!=='function' || !ticket.classList)return
+ const key='flap-'+id
+ if(store.getItem(key) || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return ticket.classList.add('sealed')
+ store.setItem(key,'1')
+ globalThis.scrollTo?.({top:0,behavior:'smooth'})
+ const all=[...ticket.querySelectorAll('.tile')]
+ ticket.classList.add('flapping')
+ all.forEach((t,i)=>{
+  const final=t.textContent
+  let left=2+(i*7)%4
+  t.textContent=''
+  const step=()=>{
+   if(!ticket.isConnected)return
+   t.classList.remove('flip');void t.offsetWidth
+   t.textContent=left--?flapDrum[Math.floor(Math.random()*flapDrum.length)]:final
+   t.classList.add('flip')
+   if(left>=0)setTimeout(step,62)
+  }
+  setTimeout(step,140+i*30)
+ })
+ setTimeout(()=>{if(!ticket.isConnected)return;ticket.classList.add('sealed');navigator.vibrate?.([12,50,18])},140+all.length*30+6*62+60)
 }
 function showMe(){
  modal('Hold up your phone',`<div class="sign"><div class="spot">${face(state.me.look)}</div><b>${escapeText(state.me.name)}</b><p>Same Table · ${escapeText(state.plan.place.name)}</p></div>`)

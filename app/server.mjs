@@ -10,7 +10,7 @@ await st.init()
 const types={'app-qr.svg':'image/svg+xml','index.html':'text/html','style.css':'text/css','ui.js':'text/javascript',
   'app.js':'text/javascript','plate.svg':'image/svg+xml','manifest.webmanifest':'application/manifest+json',
   'sw.js':'text/javascript','review.html':'text/html','review.js':'text/javascript',
-  'privacy.html':'text/html','imprint.html':'text/html',
+  'privacy.html':'text/html','imprint.html':'text/html','display.woff2':'font/woff2',
   'icon-192.png':'image/png','icon-512.png':'image/png','apple-touch-icon.png':'image/png'}
 // Local testing with LOCAL_MAIL=1: email codes are printed here instead of being sent.
 const localMail=process.env.LOCAL_MAIL==='1' ? async(to,subject,text)=>console.log(`Mail to ${to}: ${subject}\n${text}`) : null

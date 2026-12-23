@@ -1,17 +1,18 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Same Table · Share a meal</title>
 <link rel="icon" href="plate.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#204e3d">
+<meta name="theme-color" content="#f2f4ef">
+<link rel="preload" href="display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <header><a class="brand" href="/" data-action="logo"><img src="plate.svg" width="54" alt="">Same Table</a>
 <small>Vienna · Local</small><nav hidden>
-<button id="find" data-action="find">Find a table</button>
-<button id="plans" data-action="plans">My table</button>
+<button id="find" data-action="find"><svg class="symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0m-2 6 6 6"/></svg><span>Find a table</span></button>
+<button id="plans" data-action="plans"><svg class="symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18M6 9l-2 12M18 9l2 12M5 5h14M8 5V2m8 3V2"/></svg><span>My table</span></button>
 <div class="identity"><button id="portrait" aria-label="Design your avatar" data-action="avatar"></button><button id="me" data-action="profile">Profile</button></div></nav></header>
 <main><p class="welcome" role="status">Opening Same Table…</p></main>
 <div id="toast" role="status" aria-live="polite"></div>

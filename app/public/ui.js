@@ -91,4 +91,4 @@ function chooseFacial(v){
  Array.from($('#facial').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===v))
  $('#preview').innerHTML=face(draftLook)
 }
-function updateAvatar(){$('#portrait').innerHTML=face(looks[3])}
+function updateAvatar(){$('#portrait').innerHTML=face(looks[3]);const me=$('#me');if(me)me.innerHTML=face(looks[3])+'<span>Profile</span>'}
