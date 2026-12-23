@@ -14,6 +14,10 @@ the mods.
 is too broad for this (David uses it for another project). The other drafts below stay as a reserve,
 not planned for now.
 
+**Where to post:**
+- r/wien: https://www.reddit.com/r/wien/ (new post: https://www.reddit.com/r/wien/submit, rules: https://www.reddit.com/r/wien/about/rules)
+- r/vienna: https://www.reddit.com/r/vienna/ (new post: https://www.reddit.com/r/vienna/submit, rules: https://www.reddit.com/r/vienna/about/rules)
+
 ---
 
 ## r/wien (Deutsch)
