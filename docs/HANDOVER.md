@@ -101,6 +101,9 @@ assistant) continuing the work. Update it at the end of each session.
   (or API action `stats` with REVIEW_KEY, once set). Code: `app/api.mjs` (`sourceOf`, `tally`, `counts`),
   `app/public/app.js` (`source`), test `app/counts.test.mjs`. 108 tests pass.
 
+- **Posted (2026-12-23):** David posted on Reddit. First numbers the same day: r/wien 6 visits, 1 sign-up
+  (may be David's own test); nothing yet from r/vienna.
+
 ## Next concrete action
 
 David: delete the Worker `essma`; test one real meal on two phones; in early January post in r/wien and
