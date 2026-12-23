@@ -28,20 +28,19 @@ assistant) continuing the work. Update it at the end of each session.
 
 ## Not done / blockers
 
-- Cloudflare (2026-12-23): David connected GitHub `essma` to a Cloudflare **Worker** named `essma`
-  (Workers Builds, deploy command `npx wrangler deploy`). Claude added `wrangler.jsonc` (build
-  command, assets `_site`, `/api` Worker, D1 `sametable` id 5d203157-457e-425f-8e0f-949a4e29d178).
-  Address: https://essma.davenport-agent-marketplace.workers.dev/ ; QR code points there.
-  Claude has an API token (Pages Edit, D1 Edit, read for the rest) saved as a network secret
-  of the cloud environment "same-table". It cannot change Workers Builds settings, and a
-  direct upload from the cloud session fails (the proxy replaces Cloudflare's upload token).
-- **Live check (2026-12-23, commit f1d115c, Cloudflare build success):** in a browser as two new
-  people near Hauptbahnhof: password sign-up, profile, location, real cafés on the first screen
-  (Espresso Joschi, Ringsmuth, Das Lokal im Hof), host opens a seat, guest sees and joins it, both
-  see "Table set" with each other's name. QR code decodes to the live address. Test accounts and
-  plans were deleted from the live database afterwards (place cache kept).
-- Open: a nicer address (own domain, or rename the workers.dev subdomain
-  "davenport-agent-marketplace", which other Workers of David share).
+- **Live (2026-12-23):** https://sametable.pages.dev/ — Cloudflare Pages project `sametable`,
+  created by Claude through the API, connected to GitHub `davenport22/essma` (production branch
+  `main`, no preview builds), D1 `sametable` (id 5d203157-457e-425f-8e0f-949a4e29d178) bound as `DB`.
+  A push to `main` runs the tests and deploys. QR code points there.
+- **Live check (2026-12-23, commit 793d3fd):** two new people near Hauptbahnhof in a browser:
+  password sign-up, profile, location, real cafés on the first screen, host opens a seat at
+  Espresso Joschi, guest joins, both see "Table set" with each other's name. Test data deleted.
+- Claude has a Cloudflare API token (Pages Edit, D1 Edit, read otherwise) saved as a network
+  secret of the cloud environment "same-table". A direct upload from the cloud session fails
+  (its proxy replaces Cloudflare's upload token); deploys go through GitHub.
+- Leftover: the Worker `essma` (https://essma.davenport-agent-marketplace.workers.dev/) from a first
+  attempt in the dashboard. `wrangler.jsonc` is removed, so it no longer updates. David deletes it:
+  Workers & Pages → essma → Settings → Delete (the token may not delete Workers).
 - Repository is public (David's choice, 2026-12-23) before the co-founder agreement exists:
   get that agreement in writing soon, or set the repository to private until it does.
 - Not tested on two real phones.
@@ -51,8 +50,8 @@ assistant) continuing the work. Update it at the end of each session.
 
 ## Next concrete action
 
-David: open https://essma.davenport-agent-marketplace.workers.dev/ on two phones and do one real
-meal flow; add the secret `REVIEW_KEY` (Cloudflare → Workers & Pages → essma → Settings →
+David: delete the Worker `essma`; open https://sametable.pages.dev/ on two phones and do one real
+meal flow; add the secret `REVIEW_KEY` (Cloudflare → Workers & Pages → sametable → Settings →
 Variables and Secrets); fill in name, address and email on the imprint and privacy pages.
 Then decide on an own domain. Claude (next session): update imprint/privacy text once David
 gives the details; connect a custom domain via the API once it is on Cloudflare.

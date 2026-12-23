@@ -3,11 +3,11 @@
 Free plan, no install on your computer. Cloudflare builds from GitHub: after this one-time
 setup, every push to `main` runs the tests and goes live by itself. About 15 minutes.
 
-> **Live setup (2026-12-23):** Same Table runs as the Cloudflare **Worker** `essma`
-> (https://essma.davenport-agent-marketplace.workers.dev/), connected to GitHub with Workers Builds.
-> Everything is in `wrangler.jsonc`: build command (tests, then `build-static`), static files
-> from `_site`, the `/api` Worker (`app/pages-worker.mjs`) and the D1 database `sametable`.
-> A push to `main` deploys. The Pages steps below remain an alternative.
+> **Live setup (2026-12-23):** Cloudflare Pages project `sametable` (https://sametable.pages.dev/),
+> connected to GitHub `davenport22/essma`, D1 database `sametable` bound as `DB`. A push to `main`
+> runs the tests and deploys. Steps 1–3 below are done; step 4 (`REVIEW_KEY`) is still open.
+> In today's dashboard, Pages is behind the small link "Looking to deploy Pages? Get started"
+> under Workers & Pages → Create; the main path creates a Worker instead.
 
 ## 1. Database (D1)
 
@@ -20,7 +20,7 @@ The tables are created by the app on its first request.
 **Workers & Pages** → **Create** → tab **Pages** → **Connect to Git**.
 
 - Connect your GitHub account (davenport22) and allow Cloudflare to read the repository
-  `essma` only.
+  `essma`.
 - Project name: `sametable` (the address becomes `sametable.pages.dev`, or with a short
   suffix if that name is taken).
 - Production branch: `main`
