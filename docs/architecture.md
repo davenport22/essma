@@ -1,7 +1,7 @@
 # Same Table: technical architecture
 
 Status: built and live, updated 2026-12-23. This describes the app in `app/` as it runs at
-[essma.davenport-agent-marketplace.workers.dev](https://essma.davenport-agent-marketplace.workers.dev/). Based on [requirements.md](requirements.md)
+[sametable.pages.dev](https://sametable.pages.dev/). Based on [requirements.md](requirements.md)
 (R-numbers below). Setup and deployment: [app/README.md](../app/README.md) → Production.
 
 ## Constraint: running costs must be zero (except the domain)
