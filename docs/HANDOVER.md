@@ -35,6 +35,17 @@ assistant) continuing the work. Update it at the end of each session.
 - **Live check (2026-12-23, commit 793d3fd):** two new people near Hauptbahnhof in a browser:
   password sign-up, profile, location, real cafés on the first screen, host opens a seat at
   Espresso Joschi, guest joins, both see "Table set" with each other's name. Test data deleted.
+- **Redesign (2026-12-23, commit 8ae606b, live):** new design system per David's design-craft
+  skill. Tokens at the top of `app/public/style.css` (sage surface, forest green actions, brass only
+  for the signature; all text ≥ 6.4:1). Own display font Bricolage Grotesque (OFL). Phones: bottom tab
+  bar, dialogs as bottom sheets, "Find company" first on Find a table. Landing: dark hero with a
+  ticket preview. Signature: on "Table set" the café name flaps in on a split-flap board, the avatars
+  meet and a brass SET stamp lands (~0.6 s, once per meal, none with reduced motion).
+  References used: transitions.dev (success-check, tabs-sliding), beUI split-flap (ideas, no code
+  copied). Checked locally (13 screens, before/after) and live with two people. Not yet on a real
+  phone (safe areas, bottom bar under the home indicator, haptics).
+  Two test accounts from the live check remain (annaiz…, bea…) with a confirmed test meal at
+  Espresso Joschi today; delete via the review page or the account's "Delete account".
 - Claude has a Cloudflare API token (Pages Edit, D1 Edit, read otherwise) saved as a network
   secret of the cloud environment "same-table". A direct upload from the cloud session fails
   (its proxy replaces Cloudflare's upload token); deploys go through GitHub.
@@ -50,7 +61,7 @@ assistant) continuing the work. Update it at the end of each session.
 
 ## Next concrete action
 
-David: delete the Worker `essma`; open https://sametable.pages.dev/ on two phones and do one real
+David: delete the Worker `essma`; open https://sametable.pages.dev/ on two phones (also to judge the new design) and do one real
 meal flow; add the secret `REVIEW_KEY` (Cloudflare → Workers & Pages → sametable → Settings →
 Variables and Secrets); fill in name, address and email on the imprint and privacy pages.
 Then decide on an own domain. Claude (next session): update imprint/privacy text once David
