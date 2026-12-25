@@ -57,7 +57,7 @@ test('Export: own account and meal data, no secrets and no other person’s id',
   assert.equal(r.status,200)
   const at=new Date(now).toISOString()
   assert.deepEqual(r.body.account,{username:'alice',email:null,created:at,google:false,
-    passkeys:[{name:'iPhone · Safari',created:at,used:null}],sessions:1})
+    passkeys:[{name:'iPhone · Safari',created:at,used:null}],sessions:1,alertDevices:0})
   assert.equal(r.body.profile.name,'Alice')
   assert.equal(r.body.meals.length,1)
   assert.equal(r.body.meals[0].id,plan.id)

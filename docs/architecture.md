@@ -49,8 +49,8 @@ Free plans change; check the limits again before launch and when usage grows.
 - **Location privacy (R6, R33):** the phone sends its position only after a tap; it is rounded to about 100 m on
   the phone and again on the server, and never shown to anyone. Others see walking minutes only.
 - **Updates:** the open app asks the server every 3 seconds while a plan is under way and every 15 seconds
-  otherwise, never while it is in the background. Notifications are shown by the page while it is open; there is no
-  server push yet.
+  otherwise, never while it is in the background. Notifications are shown by the page while it is open; changes that
+  concern the other person also go out as Web Push (`app/push.mjs`, VAPID, encrypted), so they arrive with the app closed.
 - **Avatars (R3):** no photo. People pick features in an avatar builder; the app draws its own SVG. Only the
   feature numbers are stored.
 - **Safety (R23–R30):** blocks work both ways, hidden points (5 in 30 days close the account), private feedback.
@@ -72,7 +72,7 @@ Free-plan limits that matter: 100,000 Worker requests a day (polling is the main
   or Supabase Realtime.
 - **Split the state row** into tables per seat, search and person before real traffic; the single row is simple
   and safe but every change rewrites all of it.
-- **Server push (Web Push, VAPID):** reminders and "Anna said yes" while the app is closed. On iPhone only after
+- **Server push (built 2026-12-25, `app/push.mjs`; the timed reminder is still open):** reminders and "Anna said yes" while the app is closed. On iPhone only after
   "Add to home screen" (iOS 16.4 or newer).
 - **The first proposal, Supabase:** a React + Vite PWA with a Supabase backend in the EU (Postgres with PostGIS for
   "nearby and free at the same time" in one query, Auth, Realtime, Edge Functions, `pg_cron` for timeouts). Dropped

@@ -142,7 +142,17 @@ assistant) continuing the work. Update it at the end of each session.
   Tone: Viennese in headings, buttons and short notes ("Auf an Bissn, zu zweit.", "Passt, fix!", "Setz di dazu"),
   plain German for errors, account and privacy.
 
+- **Notifications with the app closed (2026-12-25, pull request 1, merged):** `app/push.mjs`, texts in German and
+  English, guide for iPhone, Android and computer (`installHelp`). A search that is waiting again finds the next person
+  without the app open. After "All good" feedback the app offers the Ko-fi link. Checked: tests (including the
+  RFC 8291 example), screens, a push delivered to the service worker in Chromium. **Not** checked: a real push on a phone.
+- **Imprint street (2026-12-25):** Ljuba-Welitsch-Promenade, 1030 Wien. David decided to leave out the house number
+  (too personal). § 5 ECG usually expects the full address; a business or c/o address would solve both.
+- **Same work in the old repository:** draft PR 36 in JustaRsearchGuy/same-table; not needed for Bissn.
+
 ## Next concrete action
+
+David: test with two phones, one with Bissn closed.
 
 David: check and buy a Bissn domain (bissn.at/.app/.com) and @bissn handles; delete the Worker `essma`; test one real meal on two phones; in early January post in r/wien and
 r/vienna with the tagged links from `docs/reddit-posts.md`, then check `counts` in the D1 console a few days
