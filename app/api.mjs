@@ -7,6 +7,7 @@
 import {initial,update,position,nearbyVenues,walks,close,forget,exportOf,Invalid} from './model.mjs'
 import {venueId} from './places.mjs'
 import {fetchMissing,mapStatus,tilesFor,fallbackTTL} from './live-places.mjs'
+import {newKeys,subscription,send,news,searching} from './push.mjs'
 
 
 const enc=new TextEncoder()
@@ -48,7 +49,12 @@ export const schema=[
   // Rate limits: key (e.g. 'login:<ip>') → requests in the window that ends at reset.
   'CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL)',
   // Totals per day, link tag (?ref=, e.g. reddit-wien) and event. Never linked to a person.
-  'CREATE TABLE IF NOT EXISTS counts (day TEXT NOT NULL, source TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day,source,event))'
+  'CREATE TABLE IF NOT EXISTS counts (day TEXT NOT NULL, source TEXT NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day,source,event))',
+  // Browsers that get alerts (push.mjs), with the language to write in. Tied to the session: signing out ends them.
+  `CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, account TEXT NOT NULL, session TEXT NOT NULL,
+    p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT NOT NULL, created INTEGER NOT NULL)`,
+  'CREATE INDEX IF NOT EXISTS push_account ON push(account)',
+  'CREATE TABLE IF NOT EXISTS push_keys (id INTEGER PRIMARY KEY, body TEXT NOT NULL)'
 ]
 
 // db(sql,params,'first'|'run') → row | number of changed rows. Adapters below.
@@ -88,6 +94,23 @@ export function store(db) {
     // Whether a limit key (see hit) is still in its window.
     free:key=>db('DELETE FROM limits WHERE key=?',[key],'run'),
     held:async(key,now)=>!!await db('SELECT 1 AS x FROM limits WHERE key=? AND reset>?',[key,now],'first'),
+    // The app's one push key pair; the first request makes it.
+    async pushKeys() {
+      const read=()=>db('SELECT body FROM push_keys WHERE id=1',[],'first')
+      let row=await read()
+      if(!row) {
+        await db('INSERT INTO push_keys (id,body) VALUES (1,?) ON CONFLICT DO NOTHING',[JSON.stringify(await newKeys())],'run')
+        row=await read()
+      }
+      return JSON.parse(row.body)
+    },
+    addPush:(p,account,session,now)=>db(`INSERT INTO push (endpoint,account,session,p256dh,auth,lang,created) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(endpoint) DO UPDATE SET account=excluded.account, session=excluded.session, p256dh=excluded.p256dh, auth=excluded.auth, lang=excluded.lang, created=excluded.created`,
+      [p.endpoint,account,session,p.p256dh,p.auth,p.lang,now],'run'),
+    // Only browsers that are still signed in, the 5 newest.
+    pushOf:(account,now)=>db(`SELECT p.endpoint,p.p256dh,p.auth,p.lang FROM push p JOIN sessions s ON s.token=p.session AND s.account=p.account
+      WHERE p.account=? AND s.expires>? ORDER BY p.created DESC LIMIT 5`,[account,now],'all'),
+    dropPush:endpoint=>db('DELETE FROM push WHERE endpoint=?',[endpoint],'run'),
     state:()=>db('SELECT body, version FROM state WHERE id=1',[],'first'),
     // Optimistic write: only succeeds if nobody wrote since we read (one seat, one guest).
     async putState(body,version) {
@@ -107,6 +130,7 @@ export function store(db) {
       const email=a.email??''
       await db('DELETE FROM passkeys WHERE account=?',[a.id],'run')
       await db('DELETE FROM sessions WHERE account=?',[a.id],'run')
+      await db('DELETE FROM push WHERE account=?',[a.id],'run')
       await db('DELETE FROM challenges WHERE account=? OR username=?',[a.id,a.username],'run')
       await db('DELETE FROM codes WHERE account=? OR email=?',[a.id,email],'run')
       await db(`DELETE FROM limits WHERE key IN (?,?,?) OR substr(key,1,length(?))=? OR substr(key,1,length(?))=?`,
@@ -144,9 +168,10 @@ export function store(db) {
     // Uses up one of the 5 tries before the guess is compared: the row while tries are left, else null.
     tryCode:(e,now)=>db('UPDATE codes SET tries=tries+1 WHERE email=? AND tries<5 AND expires>? RETURNING *',[e,now],'first'),
     takeCode:(e,hash)=>db('DELETE FROM codes WHERE email=? AND hash=?',[e,hash],'run'),
-    // Expired sessions and rate limits are cleared whenever someone signs in.
+    // Expired sessions, their alerts and rate limits are cleared whenever someone signs in.
     async addSession(t,id,expires,now) {
       await db('DELETE FROM sessions WHERE expires<=?',[now],'run')
+      await db('DELETE FROM push WHERE session NOT IN (SELECT token FROM sessions)',[],'run')
       await db('DELETE FROM limits WHERE reset<=?',[now],'run')
       await db('INSERT INTO sessions (token,account,expires) VALUES (?,?,?)',[t,id,expires],'run')
     },
@@ -174,13 +199,18 @@ async function limit(st,key,max,ms,now) {
 }
 
 // Read, change and write the shared state; retry if someone else wrote in between.
-async function apply(st,change) {
+// changed(before,after) runs once, after a write that went through.
+async function apply(st,change,changed) {
   for(let tries=0;tries<8;tries++) {
     const row=await st.state()
     const state=row?JSON.parse(row.body):initial()
     const result=await change(state)
     const next=JSON.stringify(state)
-    if(next===row?.body || await st.putState(next,row?row.version:null)) return result
+    if(next===row?.body) return result
+    if(await st.putState(next,row?row.version:null)) {
+      if(row) changed?.(JSON.parse(row.body),state)
+      return result
+    }
   }
   throw new Refused('Busy, please try again.',503)
 }
@@ -200,11 +230,11 @@ export async function reviewState(st) {
   return row?JSON.parse(row.body):initial()
 }
 // Also signs the person out everywhere.
-export async function closeAccount(st,id,now=Date.now()) {
+export async function closeAccount(st,id,now=Date.now(),changed) {
   await apply(st,s=>{
     if(!s.users[id]) throw new Refused('No such person.')
     close(s,id,'operator',now)
-  })
+  },changed)
   await st.dropSessions(id,'')
 }
 
@@ -488,14 +518,14 @@ async function exportData(st,id,now) {
   const iso=t=>t?new Date(t).toISOString():null
   const passkeys=(await st.passkeysOf(id)).map(k=>({name:k.name,created:iso(k.created),used:iso(k.used)}))
   return {account:{username:a.username,email:a.email,created:iso(a.created),google:!!a.google,passkeys,
-    sessions:await st.sessionCount(id,now)},...exportOf(await reviewState(st),id,now)}
+    sessions:await st.sessionCount(id,now),alertDevices:(await st.pushOf(id,now)).length},...exportOf(await reviewState(st),id,now)}
 }
 // Delete my account (GDPR Art. 17): needs a recent sign-in or the password. Meals first, so a
 // failure there leaves the account in place to try again; then every row of the account.
-async function deleteAccount(st,q,id,signedInAt,now,iterations) {
+async function deleteAccount(st,q,id,signedInAt,now,iterations,changed) {
   const a=await st.accountById(id)
   await recentSignIn(st,q,a,signedInAt,now,iterations,'delete your account')
-  await apply(st,s=>{forget(s,id,now)})
+  await apply(st,s=>{forget(s,id,now)},changed)
   await st.forgetAccount(a)
 }
 // Removing a passkey never leaves an account without a way to sign in.
@@ -597,6 +627,20 @@ async function loadFirst(st,area,now,get,background,wait){
   return done
 }
 
+// Sends alerts to every signed-in browser of the people concerned. A failure is logged, never shown.
+async function deliver(st,alerts,origin,now,post) {
+  let keys
+  await Promise.all(alerts.map(async a=>{
+    const subs=await st.pushOf(a.to,now)
+    if(!subs.length) return
+    keys??=st.pushKeys()
+    for(const sub of subs) {
+      try { if(!await send(sub,{...a,...a[sub.lang==='de'?'de':'en']},{keys:await keys,origin,now,post})) await st.dropPush(sub.endpoint) }
+      catch(error) { console.error('Alert not sent:',error.message) }
+    }
+  }))
+}
+
 // One API call. Returns {status, body, session}: session is a new token to set,
 // '' to clear the cookie, or undefined to leave it. background(promise) keeps work alive.
 // origin: this page's origin, for passkeys. mail(to,subject,text): sends email; null turns email codes off.
@@ -608,6 +652,24 @@ const dayOf=t=>new Date(t).toISOString().slice(0,10)
 const tally=async(st,q,event,now)=>{try{await st.count(dayOf(now),sourceOf(q.src),event)}catch{}}
 export async function handleApi(st,text,token,{now=Date.now(),live=true,background=p=>p,iterations=100000,reviewKey='',get=fetch,wait=9000,origin,mail=null,google=null,ip=''}={}) {
   let action
+  // Alerts go out after the answer, so nobody waits for a push service.
+  const watch=actor=>(before,after)=>{
+    const alerts=news(before,after,actor), again=searching(before,after,actor)
+    if(!alerts.length && !again.length) return
+    background((async()=>{
+      await deliver(st,alerts,origin,now,get)
+      for(const person of again) {
+        const found=[]
+        await lookFor(person,(b,a)=>found.push(...news(b,a,null)))
+        await deliver(st,found,origin,now,get)
+      }
+    })().catch(error=>console.error('Alerts failed:',error.message)))
+  }
+  const lookFor=(person,changed)=>apply(st,async state=>{
+    if(!state.users[person]) return
+    if(!live) return void update(state,person,{action:'read'},now)
+    update(state,person,{action:'read'},now,(await localMap(st,state.users[person].loc,now)).venues)
+  },changed)
   try {
     const q=JSON.parse(text)
     if(!q || typeof q!=='object' || typeof q.action!=='string') throw new Refused('Invalid request.')
@@ -634,7 +696,7 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     if(q.action==='review' || q.action==='review-close') {
       // Only with the operator key (REVIEW_KEY, at least 24 characters).
       if(!reviewKey || reviewKey.length<24 || !same(String(q.key||''),reviewKey)) throw new Refused('Wrong review key.',403)
-      if(q.action==='review-close') await closeAccount(st,String(q.id||''),now)
+      if(q.action==='review-close') await closeAccount(st,String(q.id||''),now,watch(String(q.id||'')))
       return {status:200,body:{people:reviewList(await reviewState(st),now)}}
     }
     if(q.action==='nearby'){
@@ -662,9 +724,17 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
     if(q.action==='passkey-options') return {status:200,body:await passkeyOptions(st,q,origin,now,id,!!mail,ip)}
     if(q.action==='email-code') return {status:200,body:await sendCode(st,q,now,mail,id,signedInAt,iterations,ip,background)}
     if(q.action==='account' && id) return {status:200,body:await accountInfo(st,id,!!mail)}
+    if(q.action==='push-key' && id) return {status:200,body:{key:(await st.pushKeys()).public}}
+    if(q.action==='push-subscribe' && id) {
+      await limit(st,'push:'+ip,30,3600000,now)
+      const sub=subscription(q)
+      if(!sub) throw new Refused('This browser cannot get alerts.')
+      await st.addPush({...sub,lang:q.lang==='de'?'de':'en'},id,hashed,now)
+      return {status:200,body:{ok:true}}
+    }
     if(q.action==='export' && id) return {status:200,body:await exportData(st,id,now)}
     if(q.action==='delete-account' && id) {
-      await deleteAccount(st,q,id,signedInAt,now,iterations)
+      await deleteAccount(st,q,id,signedInAt,now,iterations,watch(id))
       return {status:200,body:{...signedOut,deleted:true},session:''}
     }
     if(q.action==='set-password' && id) {
@@ -700,7 +770,7 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
         ?position(q.loc):state.users[id]?.loc
       area=await localMap(st,loc,now)
       return update(state,id,q,now,area.venues)
-    })
+    },watch(id))
     // Tables put up and meals agreed, per link tag.
     if(firstProfile && body.me) await tally(st,q,'signup',now)
     if(q.action==='post') await tally(st,q,'table',now)
@@ -712,7 +782,7 @@ export async function handleApi(st,text,token,{now=Date.now(),live=true,backgrou
         const fresh=await apply(st,async state=>{
           area=await localMap(st,state.users[id]?.loc,now)
           return update(state,id,{action:'read',from:q.from,to:q.to},now,area.venues)
-        })
+        },watch(id))
         return {status:200,body:{...fresh,mapStatus:await mapStatus(area,area.loc,now,gate(st))},session}
       }
     }

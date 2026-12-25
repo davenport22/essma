@@ -46,26 +46,58 @@ const source=(()=>{
 const installed=typeof matchMedia==='function' && matchMedia('(display-mode: standalone)').matches || !!globalThis.navigator?.standalone
 const canNotify=()=>typeof Notification==='function'
 const reminded=new Set()
+// Alerts from the server (push.mjs) reach this device even with the app closed.
+let pushTried=false,pushOn=false
+async function connectPush(){
+ if(pushTried || globalThis.STATIC_SITE || !state.me || !canNotify() || Notification.permission!=='granted' || !globalThis.PushManager || !navigator.serviceWorker)return
+ pushTried=true
+ try{
+  const reg=await navigator.serviceWorker.ready
+  const {key}=await call({action:'push-key'})
+  let sub=await reg.pushManager.getSubscription()
+  // Made for another key (a new database): start over.
+  if(sub && b64(sub.options.applicationServerKey)!==key){await sub.unsubscribe();sub=null}
+  sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(key)})
+  await call({action:'push-subscribe',lang:globalThis.LANG,...sub.toJSON()})
+  pushOn=true
+ }catch(e){reportError('Alerts not connected: '+(e?.message||e))}
+}
+// The visitor's own device comes first; the others stay below for sharing the tip.
 function installHelp(){
  store.setItem('installHelp','seen')
- modal('Add to home screen',`<p>Add Bissn for faster access. Keep it open to see new plans, replies and reminders.</p>
- <div class="stack"><strong>iPhone</strong><p>Open this page in Safari → tap Share <span aria-hidden="true">⎙</span> → Add to Home Screen → open Bissn from there.</p>
- <strong>Android</strong><p>Open this page in Chrome → tap the menu ⋮ → Install app (or Add to Home screen).</p></div>
- <p>You can also use your browser. This guide stays under Profile.</p>
- <button class="primary" data-action="close">Got it</button>`)
+ const ua=globalThis.navigator?.userAgent||'', own=/iPhone|iPad/.test(ua)?0:/Android/.test(ua)?1:2
+ const guides=[`<div class="stack"><strong>iPhone</strong><p>Notifications only work from the home screen icon.</p>
+ <ol><li>Open Bissn in Safari, not inside TikTok or Instagram.</li><li>Tap Share. On newer iPhones it is behind the ••• button.</li><li>Tap Add to Home Screen.</li><li>Open Bissn from the new icon and sign in again.</li><li>Tap Turn on notifications.</li></ol></div>`,
+ `<div class="stack"><strong>Android</strong><ol><li>Open Bissn in Chrome.</li><li>Tap Turn on notifications. That is enough to get them.</li><li>For an icon, tap the menu ⋮, then Install app or Add to Home screen.</li></ol></div>`,
+ `<div class="stack"><strong>Computer</strong><ol><li>Open Bissn in Chrome, Edge, Firefox or Safari.</li><li>Click Turn on notifications. Nothing to install.</li><li>Keep the browser running. The Bissn tab can be closed.</li></ol></div>`]
+ const [first]=guides.splice(own,1)
+ modal('Get notifications',`<p>We tell you when someone joins your table, says yes or cancels, even with Bissn closed.</p>${first}
+ ${state.me && canNotify() && Notification.permission==='default'?'<button class="primary" data-action="notes">Turn on notifications</button>':''}
+ <details><summary>Other devices</summary>${guides.join('')}</details>
+ <button data-action="close">Got it</button>`)
 }
 async function allowNotes(){
- if(!canNotify())return alert('This browser cannot show notifications.')
+ if(!canNotify())return installHelp()
  await Notification.requestPermission()
+ if(dlg.open)dlg.close()
+ pushTried=false
+ connectPush()
  render()
+}
+// Settings → This device: whether notifications are on.
+function notesSetting(){
+ if(globalThis.STATIC_SITE)return ''
+ if(!canNotify())return '<small>On iPhone, add Bissn to your home screen to get notifications.</small>'
+ return {granted:'<small>Notifications are on.</small>',denied:'<small>Notifications are blocked. Allow them for Bissn in your browser or phone settings.</small>'}[Notification.permission]||
+  '<button type="button" data-action="notes">Turn on notifications</button>'
 }
 // Each notice can be dismissed for good on this device (stored per notice).
 function banner(){
  const demo=!!globalThis.STATIC_SITE
  const [key,html]=[
   [demo,'demo','Local testing only'],
-  [!demo && !installed && !!state.plan,'install','Keep this page open for updates. <button class="link" data-action="install">How to install</button>'],
-  [!demo && !!state.plan && canNotify() && Notification.permission==='default','notes','Get a note when someone says yes, joins your table, and 15 minutes before you meet. <button class="link" data-action="notes">Turn on notifications</button>']
+  [!demo && !installed && !!state.plan && !canNotify(),'install','Add Bissn to your home screen to hear when someone joins you. <button class="link" data-action="install">How to install</button>'],
+  [!demo && (installed || !!state.plan) && canNotify() && Notification.permission==='default','alerts','Get a note when someone says yes or joins your table, even with Bissn closed. <button class="link" data-action="notes">Turn on notifications</button>']
  ].find(([show,key])=>show && !store.getItem('hide-'+key))?.slice(1)||[]
  return key?`<p class="notice"><span>${html}</span><button class="link close" aria-label="Dismiss" data-action="hide-banner" data-key="${key}">✕</button></p>`:''
 }
@@ -81,10 +113,13 @@ function notify(before,after){
  const e=after.ended
  if(e && before.me && b?.id===e.id)note(e.place?'Your seat has closed':'Your search has ended',`Quiet time nearby. Try another time.`)
  if(!a || !before.me)return
+ // With alerts from the server on, these would show twice.
+ if(!pushOn){
  if(a.status==='proposal' && b?.status!=='proposal')note('A meal suggestion',`${a.person.name} is free at the same time.`)
  if(a.status==='confirmed' && b?.status!=='confirmed')note('Table set',`${a.person.name} · ${a.place.name} · ${clock(a.start)}`)
  const fresh=a.messages.filter(t=>!t.mine).length-(b?.messages?.filter(t=>!t.mine).length||0)
  if(a.status==='confirmed' && b?.status==='confirmed' && fresh>0)note(a.person.name,messages[a.messages.findLast(t=>!t.mine).code])
+ }
  if(a.status==='confirmed' && a.start-Date.now()<=900000 && !reminded.has(a.id)){reminded.add(a.id);note('Meal in 15 minutes',`${a.place.name} with ${a.person.name}`)}
 }
 // Local server: POST to api. Static site (GitHub Pages): the same model runs in this browser.
@@ -122,6 +157,7 @@ async function performRequest(action='read',data={},silent=false){
    gpsMessage=''
    guestLocation=null
    lastFix=0
+   pushTried=pushOn=false
    if(action==='logout' || action==='delete-account')store.setItem('gps','off')
   }
 
@@ -131,6 +167,7 @@ async function performRequest(action='read',data={},silent=false){
   notify(state,next)
   if(!state.me && next.me){same=!!next.me.same;farewell=''}
   state=next
+  connectPush()
   if(next.me && action!=='read')lastChange=Date.now()
   if(!silent)dlg.close()
   const focus=silent?focusKey():''
@@ -536,7 +573,7 @@ function render(){
   <div class="panel narrow stack"><h2>Tell a friend</h2><p>Bissn only works with people nearby. Send it to someone who's free at lunch around you too.</p><button type="button" class="primary" data-action="share-app">${icon('share')} Send the link</button><button type="button" class="secondary" data-action="share-challenge">Send the January challenge</button></div>
   <div class="panel narrow stack"><h2>Support Bissn</h2><p>Bissn is free and has no ads. If it brought you a good meal, you can chip in. Optional, and it changes nothing in the app.</p><a class="button tip" href="https://ko-fi.com/davidschneiderbauer" target="_blank" rel="noopener noreferrer">♥ Donate on Ko-fi</a></div>
   <div class="panel narrow stack" translate="no"><h2>Sprache · Language</h2><div class="split" role="group" aria-label="Sprache · Language"><button type="button" data-action="lang" data-lang="de" aria-pressed="${globalThis.LANG==='de'}">Deutsch</button><button type="button" data-action="lang" data-lang="en" aria-pressed="${globalThis.LANG!=='de'}">English</button></div></div>
-  <div class="panel narrow stack"><h2>This device</h2><button type="button" data-action="install">Install guide</button>${signOut}</div>
+  <div class="panel narrow stack"><h2>This device</h2><button type="button" data-action="install">Install guide</button>${notesSetting()}${signOut}</div>
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Bissn holds about you, or delete your account.</p>
   <button type="button" data-action="download-data">Download my data</button>
   <button type="button" data-action="delete-account" ${danger}>Delete account</button></div>`}</div>`
@@ -792,7 +829,7 @@ async function switchToSeat(id,from,to){
  if(await request('cancel',{id}))request('post',{start:from,end:to,place:choice,pick:false,late,same})
 }
 function post(place,pick,late=false){if(locating)return alert("Wait for GPS to finish.");request('post',{start,end,place,pick,late,same})}
-function act(action,id,extra={}){request(action,{id,...extra})}
+function act(action,id,extra={}){return request(action,{id,...extra})}
 function block(x){
  return `<button class="link" data-action="block" data-id="${x.id}">Block</button>`
 }
@@ -828,13 +865,13 @@ function planView(x){
   content=!x.options.length?'<p>No suitable place remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
   content+=`<small>Reply by ${clock(x.start-900000)} your time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
- if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat. Keep this page open for updates.</p>'+shareButton(x,'Share this seat','primary')+'<small>Friends and colleagues nearby can join it. They see the place and time, nothing else.</small>'
+ if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat.</p>'+shareButton(x,'Share this seat','primary')+'<small>Friends and colleagues nearby can join it. They see the place and time, nothing else.</small>'
  if(x.status==='waiting')content=`<small>Searching until ${clock(Math.max(x.start-900000,x.end-3600000))}.</small>
  ${shareButton(x,'Ask friends nearby','secondary')}
  <div class="row"><button data-action="find">Back to start</button><button data-action="pick-now" data-id="${x.id}" data-from="${x.start}" data-to="${x.end}">Open a seat instead</button></div>${openTables(x)}`
  const actions=`<div class="row">${x.status==='proposal'?'':`<button data-action="cancel" data-id="${x.id}">Cancel plan</button>`}${x.removable?`<button class="link" data-action="remove" data-id="${x.id}">Remove guest</button>`:''}${x.person?block(x):''}</div>`
  if(!confirmed){
-  main.innerHTML=`<div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`+historyPanel()
+  main.innerHTML=`<div class="narrow stack">${banner()}</div><div class="panel narrow stack"><h2>${icon(marks[x.status])} ${titles[x.status]}</h2>${seatPair(x)}${progress(x.status)}${x.person?person(x.person):''}${place(x)}${content}${actions}</div>`+historyPanel()
   return
  }
  // Walking directions in Google Maps (app or web) to this exact café; OpenStreetMap as an alternative.
@@ -943,7 +980,10 @@ const clicks={
  remove:el=>{if(confirm('Remove your guest? The seat opens again.'))act('remove',el.dataset.id)},
  'show-me':()=>showMe(),message:el=>act('message',el.dataset.id,{code:Number(el.dataset.code)}),
  dismiss:el=>act('dismiss',el.dataset.id),
- feedback:el=>act('feedback',el.dataset.id,{code:Number(el.dataset.code),note:$('#note').value}),
+ feedback:el=>act('feedback',el.dataset.id,{code:Number(el.dataset.code),note:$('#note').value}).then(ok=>{
+  // After a good meal is the one moment we ask.
+  if(ok && el.dataset.code==='0')modal('Support Bissn',`<p>Bissn is free and has no ads. If it brought you a good meal, you can chip in. Optional, and it changes nothing in the app.</p><div class="stack"><a class="button tip" href="https://ko-fi.com/davidschneiderbauer" target="_blank" rel="noopener noreferrer">♥ Donate on Ko-fi</a><button data-action="close">Not now</button></div>`)
+ }),
  feature:el=>chooseFeature(Number(el.dataset.k),Number(el.dataset.j)),facial:el=>chooseFacial(Number(el.dataset.j)),
  'save-avatar':()=>saveAvatar()
 }

@@ -168,6 +168,11 @@ the server terminal. Nothing is stored.
 - **Updates:** the app asks the server every 3 seconds while a plan is under way or right after
   a change, otherwise every 15 seconds, never in the background, and at once when it comes back.
 
+- **Notifications (R35):** `push.mjs` sends Web Push alerts, also while the app is closed: someone joined, a suggestion,
+  table set, a quick message, a cancellation. German or English per device. No secret to set up: the key pair is made on
+  first use and stays in the database (`push_keys`). iPhone needs the app on the home screen; Android and computers do
+  not. The "Meal in 15 minutes" note still needs the app open, because Pages has no timer.
+
 ## Scope
 
 The local development server is loopback only. Use sample data locally. Sign in with a
@@ -192,7 +197,7 @@ others and the host sees "Your guest cancelled. Your seat is open again."; once 
 started, a seat without late join is cancelled instead. Matched plans still cancel for both.
 
 Not yet: email codes in production (they need a domain), Google login in production (needs
-the OAuth client), Apple login (R1), Web Push in the background (R35), email (R37),
+the OAuth client), Apple login (R1), the 15-minute reminder with the app closed (R35), email (R37),
 full holiday and seasonal hours, pedestrian routing.
 
 ## Vienna venues and meal windows
