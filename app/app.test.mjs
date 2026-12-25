@@ -557,7 +557,7 @@ test('Passkeys: sign up without a password, sign in, refuse replays, forgeries a
 })
 test('Passwords: sign up, sign in, change with the current password or a fresh sign-in',async()=>{
  const {call}=await accounts()
- assert.equal((await call({action:'register',username:'sam',password:'too short'})).body.error,'Choose a password with at least 12 characters.')
+ assert.equal((await call({action:'register',username:'sam',password:'short77'})).body.error,'Choose a password with at least 8 characters.')
  const made=await call({action:'register',username:'Sam',password:'a long passphrase'})
  assert.match(made.session,/^[a-f0-9]{64}$/)
  assert.equal((await call({action:'register',username:'sam',password:'another passphrase'})).body.error,'This username is taken.')

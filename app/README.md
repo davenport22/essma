@@ -72,7 +72,7 @@ A browser-only demo without a database is still possible: `node app/build-static
 ## Accounts
 
 Three ways in, each with its own username: **password**, **passkey** or **Google**.
-- **Password:** at least 12 characters, PBKDF2-SHA256. Sign in with username or email.
+- **Password:** at least 8 characters, PBKDF2-SHA256. Sign in with username or email.
   Ten wrong tries on one typed username or email lock it for 15 minutes, counted the same way
   for names that have no account; one IP address gets at most 30 tries per 15 minutes. Every failure says "Wrong username
   or password." A new password needs the current one or a sign-in in the last 15 minutes, and

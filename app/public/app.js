@@ -304,8 +304,8 @@ function forgotPassword(){
 function setPassword(current){
  modal(current?'Change password':'Choose a password',`<form class="stack" id="passwordForm">
  ${current?'<label>Current password<input name="current" type="password" maxlength="200" autocomplete="current-password"></label>':''}
- <label>New password<input name="password" type="password" required minlength="12" maxlength="200" autocomplete="new-password"></label>
- <small>At least 12 characters.</small><button class="primary">Save password</button></form>`)
+ <label>New password<input name="password" type="password" required minlength="8" maxlength="200" autocomplete="new-password"></label>
+ <small>At least 8 characters.</small><button class="primary">Save password</button></form>`)
  $('#passwordForm').onsubmit=e=>{e.preventDefault();request('set-password',Object.fromEntries(new FormData(e.target)))}
 }
 // Changing an email that is already set needs the current password, unless you signed in during the last 15 minutes.
@@ -444,7 +444,7 @@ function joinForm(){
  <label>Username<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9._\\-]+" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
  <small class="hint">3–24 letters, numbers, dots, dashes or underscores. Other diners see your first name, not this.</small>
  ${mail?emailField:''}
- ${password?'<label>Password<input name="password" type="password" required minlength="12" maxlength="200" autocomplete="new-password"></label><small class="hint">At least 12 characters.</small>':''}
+ ${password?'<label>Password<input name="password" type="password" required minlength="8" maxlength="200" autocomplete="new-password"></label><small class="hint">At least 8 characters.</small>':''}
  ${mail?codeField:''}
  <button class="primary">${mail?'Send code →':password?'Create account':icon('key')+' Create account with passkey'}</button>
  <small>${mail?'We email you a 6-digit code to confirm the address.':password?'No email reset yet — add a passkey as a backup.':'No password. Your phone signs you in with Face ID, fingerprint or screen lock.'}</small></form>`
