@@ -246,7 +246,7 @@ function username(q) {
 }
 async function hashPassword(q,iterations) {
   const password=String(q.password||'')
-  if(password.length<12 || password.length>200) throw new Refused('Choose a password with at least 12 characters.')
+  if(password.length<8 || password.length>200) throw new Refused('Choose a password with at least 8 characters.')
   const salt=random(16)
   return {salt,hash:await derive(password,salt,iterations),iterations}
 }

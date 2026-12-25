@@ -123,7 +123,7 @@ test('Email codes: the request is checked before the address is looked up',async
   assert.match((await call({action:'email-code',email,username:'a'})).body.error,/username/)
   assert.match((await call({action:'email-code',email,username:'x',password:'short'})).body.error,/username/)
   assert.equal((await call({action:'email-code',email,username:'alex'})).body.error,'This username is taken.')
-  assert.match((await call({action:'email-code',email,username:'newname',password:'short'})).body.error,/12 characters/)
+  assert.match((await call({action:'email-code',email,username:'newname',password:'short'})).body.error,/8 characters/)
  }
  // Signed in, another account's address: the usual answer, no mail, nothing to confirm.
  const {session}=await call({action:'login',username:'alex',password:'right passphrase'})
