@@ -148,3 +148,8 @@ David: check and buy a Bissn domain (bissn.at/.app/.com) and @bissn handles; del
 r/vienna with the tagged links from `docs/reddit-posts.md`, then check `counts` in the D1 console a few days
 later. Later: full street address in the imprint, REVIEW_KEY, own domain, agreement with the co-founder.
 Claude (next session): read `counts` via the Cloudflare API when David asks; connect a custom domain once bought.
+
+- **January challenge works everywhere (2026-12-25, David):** `challenge.html`, `flyer.html`, the A6 PDF and
+  `og-challenge.png` no longer name Vienna, Tue/Thu 12:15 or Schwarzenbergplatz, and no longer promise that
+  somebody is there. David is on holiday; the fixed Vienna lunches are added later, when he gives a date.
+  `docs/challenge-story.png` still shows the old dates: do not use it until it is redone.
