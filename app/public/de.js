@@ -4,7 +4,7 @@ globalThis.DE={
 // Start page, navigation, footer
 'Bissn · Share a meal':'Bissn · Auf an Bissn?',
 'Opening Bissn…':'Bissn geht auf …',
-'Auf an Bissn? · Coffee, lunch or dinner near you':'Kaffee, Mittag oder Abendessen · ums Eck',
+'Auf an Bissn? · Coffee, lunch or dinner near you':'Kaffee · Mittag · Abend · ums Eck',
 'One meal,':'Auf an Bissn,',
 'two seats.':'zu zweit.',
 'Pick a time. We find one person nearby and a place to eat you can both walk to.':'Sag, wann du Zeit hast. Wir finden eine Person ums Eck und ein Lokal, das ihr beide zu Fuß erreicht.',
@@ -280,6 +280,10 @@ globalThis.DE={
 'The first person nearby to join gets the seat.':'Wer ums Eck als Erster dazukommt, kriegt den Platz.',
 'Friends and colleagues nearby can join it. They see the place and time, nothing else.':'Freunde und Kollegen ums Eck können sich dazusetzen. Sie sehen Lokal und Zeit, sonst nix.',
 'Share':'Teilen',
+'Table open':'Tisch is offen',
+'Someone joins':'Wer setzt sich dazu',
+'Searching nearby':'Wir suchen ums Eck',
+'Meet inside the place, not before. Tell a friend where you are. Opens Google Maps.':'Trefft euch im Lokal, nicht vorher. Sag wem, wo du bist. Öffnet Google Maps.',
 'Tell someone nearby about Bissn':'Erzähl wem ums Eck von Bissn',
 'Add to calendar':'In den Kalender',
 'Bissn with':'Bissn mit',
@@ -403,12 +407,12 @@ globalThis.DE={
 const tz=s=>globalThis.tr?globalThis.tr(s):s
 const meal={coffee:'auf an Kaffee',lunch:'auf a Mittagessen',dinner:'auf a Abendessen','a bite':'auf an Bissn'}
 const when={today:'heut',tomorrow:'morgen'}
-const walkKind={similar:'ähnlicher Weg',longer:'längerer Weg',shorter:'kürzerer Weg'}
+const walkKind={similar:'ähnlich weit',longer:'etwas weiter',shorter:'etwas näher'}
 globalThis.DE_PATTERNS=[
  [/^~(\d+) min walk$/,'~$1 Min. zu Fuß'],
  [/^(\d+) min walk$/,'$1 Min. zu Fuß'],
  [/^(\d+) min$/,'$1 Min.'],
- [/^You ~(\d+) min · Guest: (similar|longer|shorter) walk$/,(m,n,k)=>`Du ~${n} Min. · Gegenüber: ${walkKind[k]}`],
+ [/^You ~(\d+) min · Guest: (similar|longer|shorter) walk$/,(m,n,k)=>`Du ~${n} Min. zu Fuß · für dein Gegenüber ${walkKind[k]}`],
  [/^Table created · (.+) · (\d\d:\d\d)$/,'Tisch is offen · $1 · $2'],
  [/^(· )?Today · (.+)$/,'$1Heut · $2'],
  [/^(· )?Tomorrow · (.+)$/,'$1Morgen · $2'],
@@ -418,7 +422,7 @@ globalThis.DE_PATTERNS=[
  [/^Cafés, restaurants & quick bites within (\d+) min · OpenStreetMap$/,'Cafés, Beisln & Imbisse in $1 Min. Gehweite · OpenStreetMap'],
  [/^· (.+)$/,(m,g)=>'· '+tz(g)],
  [/^Searching until (.+)\.$/,'Wir suchen bis $1.'],
- [/^Reply by (.+) your time\.$/,'Antwort bis $1 (deine Zeit).'],
+ [/^Reply by (.+)\.$/,'Sag bis $1 Bescheid.'],
  [/^Waiting for (.+) to say yes\.$/,'Wart, bis $1 ja sagt.'],
  [/^(.+) already said yes\. Your turn\.$/,'$1 hat schon ja gesagt. Jetzt du.'],
  [/^You and (.+)$/,'Du und $1'],

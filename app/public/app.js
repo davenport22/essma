@@ -204,6 +204,7 @@ function saveAvatar(){
 // Green dot next to the city while the app has a current location.
 function showLabel(){
  const live=!!(state.me?.located||guestLocation)
+ $('header small').hidden=label==='Live'
  $('header small').innerHTML=(live?'<span class="live" role="img" aria-label="Location on"></span>':'')+label
 }
 // Short confirmation after an action, so a tap never ends in silence.
@@ -214,12 +215,12 @@ function toast(text){
  el.innerHTML=icon('check')+escapeText(text)
  el.className='show'
  clearTimeout(toastTimer)
- toastTimer=setTimeout(()=>{el.className=''},4000)
+ toastTimer=setTimeout(()=>{el.className=''},2800)
 }
 function confirmation(action,x){
  const p=x.plan
- if(action==='post')return p?.status==='open'?`Table created · ${p.place.name} · ${clock(p.start)}`:p?.status==='waiting'?'Search started. We keep looking for you.':''
- return {join:'You’re in. Table set.',yes:'You said yes',cancel:'Plan cancelled',remove:'Guest removed',profile:'Profile saved',message:'Message sent',feedback:'Thanks. Only our team sees this.',block:'Blocked',
+ if(action==='post')return ''
+ return {yes:'You said yes',cancel:'Plan cancelled',remove:'Guest removed',profile:'Profile saved',message:'Message sent',feedback:'Thanks. Only our team sees this.',block:'Blocked',
   'passkey-create':'Passkey saved','passkey-remove':'Passkey removed','passkey-login':'Signed in',login:'Signed in',register:'Account created','email-verify':'Email confirmed','set-password':'Password saved',
   'delete-account':'Your account was deleted.'}[action]||''
 }
@@ -572,7 +573,7 @@ function render(){
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack" id="account"><h2>${icon('key')} Sign-in</h2><p class="loading">Loading sign-in options…</p></div>`}
   <div class="panel narrow stack"><h2>Tell a friend</h2><p>Bissn only works with people nearby. Send it to someone who's free at lunch around you too.</p><button type="button" class="primary" data-action="share-app">${icon('share')} Send the link</button><button type="button" class="secondary" data-action="share-challenge">Send the January challenge</button></div>
   <div class="panel narrow stack"><h2>Support Bissn</h2><p>Bissn is free and has no ads. If it brought you a good meal, you can chip in. Optional, and it changes nothing in the app.</p><a class="button tip" href="https://ko-fi.com/davidschneiderbauer" target="_blank" rel="noopener noreferrer">♥ Donate on Ko-fi</a></div>
-  <div class="panel narrow stack" translate="no"><h2>Sprache · Language</h2><div class="split" role="group" aria-label="Sprache · Language"><button type="button" data-action="lang" data-lang="de" aria-pressed="${globalThis.LANG==='de'}">Deutsch</button><button type="button" data-action="lang" data-lang="en" aria-pressed="${globalThis.LANG!=='de'}">English</button></div></div>
+  <div class="panel narrow stack" translate="no"><h2>Sprache · Language</h2><div class="tabs days" role="group" aria-label="Sprache · Language"><button type="button" data-action="lang" data-lang="de" aria-pressed="${globalThis.LANG==='de'}">Deutsch</button><button type="button" data-action="lang" data-lang="en" aria-pressed="${globalThis.LANG!=='de'}">English</button></div></div>
   <div class="panel narrow stack"><h2>This device</h2><button type="button" data-action="install">Install guide</button>${notesSetting()}${signOut}</div>
   ${globalThis.STATIC_SITE?'':`<div class="panel narrow stack"><h2>Your data</h2><p>Download a copy of what Bissn holds about you, or delete your account.</p>
   <button type="button" data-action="download-data">Download my data</button>
@@ -705,7 +706,8 @@ function timestamp(d,t){
 const presets=[['soon','Soon','in 30 min'],['lunch','Lunch','12:00','13:30'],['coffee','Coffee','15:00','16:00'],['dinner','Dinner','18:30','20:00']]
 function presetButtons(){
  return `<div class="presets" role="group" aria-label="Quick times">${presets.map(([k,label,a,b])=>{
-  const on=b?clock(start)===a&&clock(end)===b:false
+  const soon=Math.ceil((Date.now()+1800000)/900000)*900000
+  const on=b?clock(start)===a&&clock(end)===b:start===soon&&end===soon+3600000
   return `<button type="button" data-action="preset" data-p="${k}" aria-pressed="${on}"><b>${label}</b><small>${b?a:a}</small></button>`}).join('')}</div>`
 }
 function setPreset(k){
@@ -807,7 +809,7 @@ function place(x){
  return `<div class="place"><strong>${icon('pin')}${x.place?escapeText(x.place.name):'Place to be chosen'}</strong><p>${x.place?details(x.place)+' · ':''}${when(x)}</p></div>`
 }
 function picker(list){
- return `<div class="stack venues" role="radiogroup" aria-label="Public place">${list.map((v,i)=>`<label class="cafe"><input type="radio" name="venue" value="${v.i}" ${i?'':'checked'}>${escapeText(v.name)}<small>${details(v)}</small></label>`).join('')}</div>`
+ return `<div class="stack venues" role="radiogroup" aria-label="Public place">${[...list].sort((a,b)=>(a.hours!=='open')-(b.hours!=='open')||a.walk-b.walk).map((v,i)=>`<label class="cafe"><input type="radio" name="venue" value="${v.i}" ${i?'':'checked'}>${escapeText(v.name)}<small>${details(v)}</small></label>`).join('')}</div>`
 }
 const venue=()=>Number(document.querySelector('[name=venue]:checked')?.value)
 async function openSeat(preferred){
@@ -830,7 +832,7 @@ async function openSeat(preferred){
 }
  const titles={open:'Your seat is open',waiting:'Looking for company',proposal:'A meal suggestion',confirmed:'Table set'}
 const marks={open:'coffee',waiting:'find',proposal:'magic',confirmed:'check'}
-const steps={open:['Table created','Waiting for a guest','Table set'],waiting:['Search started','Finding someone nearby','Table set'],proposal:['Found someone','Both say yes','Table set']}
+const steps={open:['Table open','Someone joins','Table set'],waiting:['Searching nearby','Both say yes','Table set'],proposal:['Found someone','Both say yes','Table set']}
 function progress(status){
  return `<ol class="how">${steps[status].map((t,i)=>`<li${i===1?' aria-current="step"':''}>${icon(['check','time','coffee'][i])}${t}</li>`).join('')}</ol>`
 }
@@ -902,7 +904,7 @@ function planView(x){
  if(x.status==='proposal'){
   const who=escapeText(x.person?.name||'They')
   content=!x.options.length?'<p>No suitable place remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`${x.theyAccepted?`<p class="notice yes-first">${icon('check')}<span>${who} already said yes. Your turn.</span></p>`:''}<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
-  content+=`<small>Reply by ${clock(x.start-900000)} your time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
+  content+=`<small>Reply by ${clock(x.start-900000)}.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
  if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat.</p>'+shareButton(x,'Share this seat','primary')+'<small>Friends and colleagues nearby can join it. They see the place and time, nothing else.</small>'
  if(x.status==='waiting')content=`<small>Searching until ${clock(Math.max(x.start-900000,x.end-3600000))}.</small>
@@ -920,12 +922,12 @@ function planView(x){
  <div class="ticket-head"><h2>Table set</h2><span>${when(x)}</span></div>
  <div class="board" role="img" translate="no" aria-label="${escapeText(cafe)}">${tiles(cafe)}</div>
  <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">${stamp('SET',clock(x.start))}</div><div class="avatar">${face(x.person.look)}</div></div>
- <p class="with">You and ${escapeText(x.person.name)}</p><div class="stub">${place(x)}</div></div>
+ <p class="with">You and ${escapeText(x.person.name)}</p><div class="stub"><div class="place"><strong>${icon('pin')}${escapeText(cafe)}</strong><p>${details(x.place)}</p></div></div></div>
  <div class="split ticket-actions">${shareButton(x,'Share','secondary')}<button type="button" class="secondary" data-action="calendar">${icon('time')} Add to calendar</button></div>
  <div class="panel stack"><h2>Find each other</h2>
  <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small>${likes(x.person)}</div></div>
  <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button data-action="show-me">Show my avatar</button></div>
- <small>Opens Google Maps. <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/${x.place.osm}">Also on OpenStreetMap</a>.</small>
+ <small>Meet inside the place, not before. Tell a friend where you are. Opens Google Maps. <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/${x.place.osm}">Also on OpenStreetMap</a>.</small>
  <h3>Quick messages</h3>${x.messages.map(t=>`<p><b>${t.mine?'You':escapeText(x.person.name)}</b> · ${messages[t.code]}${t.at?` <small>${clock(t.at)}</small>`:''}</p>`).join('')||'<small>No messages yet. Tap one when you arrive.</small>'}
  <div class="split">${messages.map((t,i)=>`<button data-action="message" data-id="${x.id}" data-code="${i}">${t}</button>`).join('')}</div>
  ${actions}</div>${historyPanel()}</div>`

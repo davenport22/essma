@@ -61,9 +61,10 @@ const looks=[
  [0,1,1,0,true,false],[1,2,0,1,false,true],[2,0,3,2,false,false],[3,0,2,3,true,false]
 ]
 // A new person starts from a random drawing, so two strangers on one ticket never look like twins.
-// Short and long hair, bun and curls are equally likely; a beard or stubble now and then; glasses one in three.
-looks[3]=(()=>{const r=n=>Math.floor(Math.random()*n),style=[0,1,2,3,1,0,4][r(7)],face=r(10)
- return [style,r(6),r(6),r(6),r(3)===0,face===0,face===1]})()
+// Hair, skin, top and glasses are random; no beard by default (people add one in the avatar editor), so a drawing
+// never contradicts someone's name before they have touched it.
+looks[3]=(()=>{const r=n=>Math.floor(Math.random()*n)
+ return [[0,1,2,3,1,0][r(6)],[0,1,2,4,5][r(5)],r(6),r(6),r(3)===0,false,false]})()
 const hairs=['#352a29','#9c4729','#d49a46','#a7aaab','#70452e','#211e23']
 const skins=['#ffe0bd','#efb28c','#c78b62','#945835','#74452c','#58331f']
 const shirts=['#286b61','#376493','#e3a32b','#be593e','#815282','#263451']

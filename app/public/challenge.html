@@ -39,7 +39,8 @@
  .ch-stamps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
  .ch-stamps li{list-style:none;display:grid;justify-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--muted)}
  .ch-stamps i{display:grid;place-items:center;width:100%;max-width:74px;aspect-ratio:1;border-radius:50%;border:2.5px dashed var(--line-strong);font:800 13px/1 var(--display);font-style:normal;color:var(--muted)}
- .ch-stamps .done i{border:3.5px double var(--accent);color:var(--accent);transform:rotate(-12deg);background:rgb(201 53 24/.06);font-size:12px;letter-spacing:.06em}
+ .ch-stamps .done i{border:0;color:#c22f14;transform:rotate(-12deg)}
+ .ch-stamps .done svg{width:118%;height:118%;font-family:var(--display);mix-blend-mode:multiply;opacity:.94}
  .ch-pass p{font-size:14px}
  .ch-steps{margin:0;padding:0;display:grid;gap:12px;counter-reset:s}
  .ch-steps li{list-style:none;display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:start;color:var(--content)}
@@ -71,7 +72,26 @@
   <div class="ch-pass" aria-label="Stempelpass mit vier Feldern, eines pro Woche">
    <header><b>Dein Stempelpass</b><span>Jänner 2027</span></header>
    <ol class="ch-stamps">
-    <li class="done"><i>GUAT!</i>Woche 1</li>
+    <li class="done"><i><svg class="ink" viewBox="0 0 120 120" aria-hidden="true"><defs><filter id="chink" x="-10%" y="-10%" width="120%" height="120%">
+  <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="34" result="n"/>
+  <feDisplacementMap in="SourceGraphic" in2="n" scale="1.3" result="rough"/>
+  <feTurbulence type="fractalNoise" baseFrequency=".07" numOctaves="4" seed="41" result="blot"/>
+  <feColorMatrix in="blot" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -11 7" result="gaps"/>
+  <feComposite in="rough" in2="gaps" operator="in"/></filter><filter id="chinkt" x="-10%" y="-10%" width="120%" height="120%">
+  <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="34" result="n"/>
+  <feDisplacementMap in="SourceGraphic" in2="n" scale="1.3" result="rough"/>
+  <feTurbulence type="fractalNoise" baseFrequency=".07" numOctaves="4" seed="41" result="blot"/>
+  <feColorMatrix in="blot" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -11 8.6" result="gaps"/>
+  <feComposite in="rough" in2="gaps" operator="in"/></filter>
+ <path id="chinka" d="M22 60a38 38 0 0 1 76 0"/><path id="chinkb" d="M17 60a43 43 0 0 0 86 0"/></defs>
+ <g filter="url(#chink)" fill="none" stroke="currentColor">
+  <circle cx="60" cy="60" r="55" stroke-width="4"/><circle cx="60" cy="60" r="47" stroke-width="1.6"/>
+  <path d="M22 46.5h76M22 77.5h76" stroke-width="2.2"/></g>
+ <g filter="url(#chinkt)" fill="currentColor" font-weight="800" text-anchor="middle">
+  <text font-size="11" letter-spacing="3.2"><textPath href="#chinka" startOffset="50%">BISSN</textPath></text>
+  <text font-size="10" letter-spacing="2"><textPath href="#chinkb" startOffset="50%">JÄNNER</textPath></text>
+  <text class="word" x="60" y="71.5" font-size="23" letter-spacing="1">GUAT!</text>
+ </g></svg></i>Woche 1</li>
     <li><i>2</i>Woche 2</li>
     <li><i>3</i>Woche 3</li>
     <li><i>4</i>Woche 4</li>

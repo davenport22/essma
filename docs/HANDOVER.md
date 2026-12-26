@@ -150,6 +150,23 @@ assistant) continuing the work. Update it at the end of each session.
   (too personal). § 5 ECG usually expects the full address; a business or c/o address would solve both.
 - **Same work in the old repository:** draft PR 36 in JustaRsearchGuy/same-table; not needed for Bissn.
 
+- **Pro-quality pass (2026-12-26, Claude, branch `claude/pro-quality-pass`):** David asked for a level a
+  professional would be impressed by, in looks, features and the whole flow.
+  - Split-flap board rebuilt like a real Solari module (`app.js` `tiles/drumRun/flip/driveBoard`, `.tile` in
+    `style.css`): fixed top and bottom halves, a flap that falls forward from the hinge (front = current top half,
+    back = next bottom half), letters run in drum order, last flap lands with a small bounce, hinge gap and axle stubs.
+    Web Animations API, so DevTools can slow it; checked frame by frame at 2-5% speed (no blank or doubled frames).
+  - Stamp: SVG rubber stamp (`stamp()` in `ui.js`) with rough edges and ink gaps from SVG noise, a little different
+    every time; rings get more gaps than the lettering. Same look on the challenge stamp card.
+  - Avatars: new people start from a random drawing (no beard by default), so two strangers on a ticket never look
+    alike; deep skin tones lighter and with catchlights so eyes, brows and glasses stay visible.
+  - Find a table: heading asks the question of the hour ("Auf a Mittagessen?"), quick times Gleich / Mittag / Kaffee /
+    Abend, place rows with name and button on one line, quiet "Blockieren", empty state invites sharing with someone
+    nearby, leaf icon instead of the emoji, in-app footer reduced to one line.
+  - Set table: "Teilen" and "In den Kalender" (an .ics file with a reminder 15 minutes before).
+  - Suggestion: shows when the other person already said yes (`theyAccepted` in the model, green ring and hint).
+  - Tests: 122 pass, including a new one for `theyAccepted`.
+
 ## Next concrete action
 
 David: test with two phones, one with Bissn closed.
