@@ -445,7 +445,7 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         sameGender:person.gender===me.gender,food:likes(person),...(diet(person)!=='any'?{diet:diet(person)}:{})},
       options:x.options?.filter(i=>available(venues,i,start,end,me,person)).map(i=>spot(i,start,end,partner)),removable:x.host===id && !x.sources && !!x.guest,
       pick:x.picker===id,wantsPick:!!x.pick,ready:!x.picker || x.picker===id || !!x.yes?.length,
-      accepted:x.yes?.includes(id),guestLeft:!!x.left && x.host===id,messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
+      accepted:x.yes?.includes(id),theyAccepted:!!x.yes?.some(u=>u!==id),guestLeft:!!x.left && x.host===id,messages:x.messages.map(t=>({mine:t.by===id,code:t.code,at:t.at}))}
   }
   const past=meals.findLast(x=>x.status==='done' && includes(x,id) && users[other(x,id)] &&
     !s.blocks.includes(pair(id,other(x,id))) && !s.feedback.some(f=>f.by===id&&f.id===x.id))

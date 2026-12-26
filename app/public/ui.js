@@ -30,14 +30,42 @@ const icons={
  plus:'M12 4v16M4 12h16',
  key:'M13 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0m-1.5 3.5L21 21m-4-4 2-2m0 4 2-2',
  close:'M7 7l10 10M17 7 7 17',
+ leaf:'M5 19C5 10 11 4 20 4c0 9-6 15-15 15ZM5 19l7-7',
  share:'M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6'
+}
+// The rubber stamp on the ticket: two rings, the word in the middle, Bissn and the time on the arcs. The filter roughens
+// the edge and leaves small gaps in the ink, a little different each time, like a real stamp pressed by hand.
+let stampCount=0
+function stamp(word,time=''){
+ const id='ink'+(++stampCount),seed=Math.floor(Math.random()*90)+1
+ // gaps: where the low noise is high, the ink did not take. Rings get more gaps than the lettering, so the word stays readable.
+ const ink=(f,cut)=>`<filter id="${f}" x="-10%" y="-10%" width="120%" height="120%">
+  <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="${seed}" result="n"/>
+  <feDisplacementMap in="SourceGraphic" in2="n" scale="1.3" result="rough"/>
+  <feTurbulence type="fractalNoise" baseFrequency=".07" numOctaves="4" seed="${seed+7}" result="blot"/>
+  <feColorMatrix in="blot" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -11 ${cut}" result="gaps"/>
+  <feComposite in="rough" in2="gaps" operator="in"/></filter>`
+ return `<svg class="ink" viewBox="0 0 120 120" aria-hidden="true"><defs>${ink(id,7)}${ink(id+'t',8.6)}
+ <path id="${id}a" d="M22 60a38 38 0 0 1 76 0"/><path id="${id}b" d="M17 60a43 43 0 0 0 86 0"/></defs>
+ <g filter="url(#${id})" fill="none" stroke="currentColor">
+  <circle cx="60" cy="60" r="55" stroke-width="4"/><circle cx="60" cy="60" r="47" stroke-width="1.6"/>
+  <path d="M22 46.5h76M22 77.5h76" stroke-width="2.2"/></g>
+ <g filter="url(#${id}t)" fill="currentColor" font-weight="800" text-anchor="middle">
+  <text font-size="11" letter-spacing="3.2"><textPath href="#${id}a" startOffset="50%">BISSN</textPath></text>
+  ${time?`<text font-size="10" letter-spacing="2"><textPath href="#${id}b" startOffset="50%">${time}</textPath></text>`:''}
+  <text class="word" x="60" y="71.5" font-size="28" letter-spacing="1.5">${word}</text>
+ </g></svg>`
 }
 function icon(key){return `<svg class="symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[key]}"/></svg>`}
 const looks=[
  [0,1,1,0,true,false],[1,2,0,1,false,true],[2,0,3,2,false,false],[3,0,2,3,true,false]
 ]
+// A new person starts from a random drawing, so two strangers on one ticket never look like twins.
+// Short and long hair, bun and curls are equally likely; a beard or stubble now and then; glasses one in three.
+looks[3]=(()=>{const r=n=>Math.floor(Math.random()*n),style=[0,1,2,3,1,0,4][r(7)],face=r(10)
+ return [style,r(6),r(6),r(6),r(3)===0,face===0,face===1]})()
 const hairs=['#352a29','#9c4729','#d49a46','#a7aaab','#70452e','#211e23']
-const skins=['#ffe0bd','#efb28c','#c78b62','#945835','#603925','#43271f']
+const skins=['#ffe0bd','#efb28c','#c78b62','#945835','#74452c','#58331f']
 const shirts=['#286b61','#376493','#e3a32b','#be593e','#815282','#263451']
 function face(a){
  const [style,h,s,c,glasses,beard,stubble]=a
@@ -59,10 +87,10 @@ function face(a){
  ${style===4?'':'<path d="'+cuts[style]+'" fill="'+hair+'"/>'}
  ${beard?'<path d="M26 56Q32 69 44 64Q50 61 57 65Q70 69 75 54Q75 81 50 81Q24 80 26 56" fill="'+hair+'"/>':''}
  ${stubble && !beard?'<path stroke="none" fill="'+hair+'" opacity=".2" d="M26 56Q32 69 44 64Q50 61 57 65Q70 69 75 54Q74 77 50 79Q27 78 26 56"/><path fill="none" stroke="'+hair+'" stroke-width="1.5" stroke-dasharray="0 2.6" opacity=".8" d="M28 61Q32 73 43 76Q50 77.5 57 76Q68 73 72 61M32 67Q38 75.5 50 76M68 67Q62 75.5 50 76M42 63Q50 60.5 58 63"/>':''}
- <g fill="#382e2a"><circle cx="37" cy="53" r="1.7"/><circle cx="63" cy="53" r="1.7"/></g>
- <g fill="none"><path d="M31 46q5-3 10-1M59 45q5-2 10 1M50 54l-2 6 4 1"/>
+ <g fill="#1f1512" stroke="none"><circle cx="37" cy="53" r="${s>3?2.1:1.8}"/><circle cx="63" cy="53" r="${s>3?2.1:1.8}"/></g><g fill="#fff" stroke="none" opacity=".9"><circle cx="37.8" cy="52.2" r=".65"/><circle cx="63.8" cy="52.2" r=".65"/></g>
+ <g fill="none" ${s>3?'stroke="#1f1512" stroke-width="2.1"':''}><path d="M31 46q5-3 10-1M59 45q5-2 10 1M50 54l-2 6 4 1"/>
  <path d="M43 66q7 7 14 0" stroke="${beard?'#fff5de':'#532e29'}"/>
- ${glasses?'<path stroke-width="2.6" d="M47 53a10 10 0 1 1-20 0 10 10 0 1 1 20 0M73 53a10 10 0 1 1-20 0 10 10 0 1 1 20 0M47 52q3-3 6 0M27 51l-5-2m51 2 5-2"/>':''}
+ ${glasses?'<path stroke="none" fill="#fff" opacity=".15" d="M46 53a9 9 0 1 1-18 0 9 9 0 1 1 18 0M72 53a9 9 0 1 1-18 0 9 9 0 1 1 18 0"/><path stroke-width="2.6" stroke="'+(s>3?'#1a110e':'#382e2a')+'" d="M47 53a10 10 0 1 1-20 0 10 10 0 1 1 20 0M73 53a10 10 0 1 1-20 0 10 10 0 1 1 20 0M47 52q3-3 6 0M27 51l-5-2m51 2 5-2"/>':''}
  </g></g></svg>`
 }
 let draftLook

@@ -280,3 +280,15 @@ test('"Today" and "tomorrow" follow each person\'s own time zone, anywhere in th
  update(s,'N',{action:'read',tz:'Mars/Olympus'},now)
  assert.equal(s.users.N.tz,'America/New_York')
 })
+
+test('A suggestion tells each person whether the other already said yes',()=>{
+  const {run}=setup()
+  run('A',post)
+  const {id}=run('B',post).plan
+  assert.equal(run('A').plan.theyAccepted,false)
+  run('B',{action:'yes',id})
+  const a=run('A').plan
+  assert.equal(a.theyAccepted,true)
+  assert.equal(a.accepted,false)
+  assert.equal(run('B').plan.theyAccepted,false)
+})

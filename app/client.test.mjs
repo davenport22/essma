@@ -200,7 +200,7 @@ test('Browser errors are reported once per message, at most 5 a page, without th
  assert.ok(!JSON.stringify(reports).includes('secret'))
 })
 
-test('Food: profile chips, café cuisine with 🌱, the Find company line and the person card',async()=>{
+test('Food: profile chips, café cuisine with a leaf, the Find company line and the person card',async()=>{
  const bodies=[]
  const c=client({fetch:async(url,{body})=>{bodies.push(JSON.parse(body));return {ok:true,json:async()=>({me:null,signedOut:true})}}})
  await tick()
@@ -235,13 +235,13 @@ test('Food: profile chips, café cuisine with 🌱, the Find company line and th
  c.run('chooseFood')(boxes[1])
  assert.equal(boxes[0].checked,true)
  // Find company: one line with a Change button that goes to the profile.
- assert.equal(c.run('foodLine()'),'<p class="food-line">Food: <b>Italian & pizza, Asian</b> · <b>🌱 Vegetarian</b> · <button class="link" data-action="food-prefs">Change</button></p>')
+ assert.equal(c.run('foodLine()'),'<p class="food-line">Food: <b>Italian & pizza, Asian</b> · <b class="veg">'+c.run("icon('leaf')")+'Vegetarian</b> · <button class="link" data-action="food-prefs">Change</button></p>')
  c.run('state.me={...state.me,food:[],diet:"any"}')
  assert.match(c.run('foodLine()'),/^<p class="food-line">Food: <b>anything<\/b> · <button/)
- // Cafés: cuisine and 🌱 when OpenStreetMap knows them, nothing otherwise.
+ // Cafés: cuisine and a leaf when OpenStreetMap knows them, nothing otherwise.
  const veg=c.run('details({walk:7,hours:"open",cuisine:"japanese",veg:"vegan"})')
  // Distance and hours come first, then the food.
- assert.match(veg,/<span class="chip">~7 min walk<\/span> .*<span class="chip">Japanese<\/span> <span class="chip"><span role="img" aria-label="Vegan options" title="Vegan options">🌱<\/span><\/span>/)
+ assert.match(veg,/<span class="chip">~7 min walk<\/span> .*<span class="chip">Japanese<\/span> <span class="chip"><span class="veg" role="img" aria-label="Vegan options" title="Vegan options"><svg/)
  assert.match(c.run('details({walk:7,cuisine:"<b>coffee shop",veg:"maybe"})'),/^<span class="chip">~7 min walk<\/span> <span class="chip">&lt;b&gt;coffee shop<\/span>$/)
  assert.equal(c.run('details({walk:7,hours:"open"})'),'<span class="chip">~7 min walk</span> <span class="chip"><b class="ok">Open then</b></span>')
  // The other person's card: what they like, only when set.

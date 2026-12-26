@@ -471,8 +471,8 @@ function signIn(){
  </div>
  <div class="ticket preview sealed" aria-hidden="true">
  <div class="ticket-head"><b>Table set</b><span>Today · 12:30</span></div>
- <div class="board" id="demoBoard">${tiles(demoPlaces[0])}</div>
- <div class="pair"><div class="avatar">${face(looks[0])}</div><div class="stamp">SET</div><div class="avatar">${face(looks[1])}</div></div>
+ <div class="board" id="demoBoard" translate="no">${tiles(demoPlaces[0])}</div>
+ <div class="pair"><div class="avatar">${face(looks[0])}</div><div class="stamp">${stamp('SET','12:30')}</div><div class="avatar">${face(looks[1])}</div></div>
  </div>
  </section>
  <div class="stack panel account-access">
@@ -603,7 +603,7 @@ function render(){
  const gpsOn=!locating && store.getItem('gps')==='on'
  // When & where: one compact bar above both columns (hidden while a plan is under way, as before).
  const bar=plan?'':`<section class="panel bar" aria-label="When and where">
- <div class="split days" role="group" aria-label="Day">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" data-action="day" data-day="${d}">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
+ ${presetButtons()}<div class="split days" role="group" aria-label="Day">${[today,tomorrow].map((d,i)=>`<button aria-pressed="${date(start)===d}" data-action="day" data-day="${d}">${i?'Tomorrow':'Today'}</button>`).join('')}</div>
  <label>From<select class="time" data-action="from">${times(clock(start))}</select></label><label>Until<select class="time" data-action="until">${times(clock(end))}</select></label>
  <label>Walking distance<select data-action="walk">${[5,10,15,20].map(n=>`<option value="${n}" ${n===reach?'selected':''}>${n} min</option>`).join('')}</select></label>
  <div class="facts">${gpsOn?`<span class="gps"><i class="live"></i>Location on · <button class="link" data-action="locate">Update</button></span>`:`<button data-action="locate" ${locating?'disabled':''}>${icon('pin')} Use my location</button>`}
@@ -615,8 +615,8 @@ function render(){
  <p class="how-short">One person within ${reach} min. We pick the place, you both say yes.</p></section>`
  const empty=`No open seats within ${reach} min yet.${plan?'':' Open one at a place below.'}`
  const tables=`<section class="panel stack tables"><h2>${icon('coffee')} Tables & places nearby</h2>
- ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan&&plan.status!=='waiting'?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<p class="empty">${empty}</p>`}${plan?'':nearbyPanel()}</section>`
- main.innerHTML=`<div class="welcome"><h1>Share a meal</h1><p>Choose a time or join an open seat near you.</p></div>${banner()}${endedCard()}
+ ${seats.map(x=>`<article class="stack seat">${person(x.person)}${place(x)}<div class="row">${x.late?'<small>Joining after the start is OK.</small>':''}${block(x)}${plan&&plan.status!=='waiting'?'':`<button class="primary" data-action="join" data-id="${x.id}">Join →</button>`}</div></article>`).join('')||`<div class="empty"><p>${empty}</p><button class="link" data-action="share-app">${icon('share')} Tell someone nearby about Bissn</button></div>`}${plan?'':nearbyPanel()}</section>`
+ main.innerHTML=`<div class="welcome"><h1>${greeting()}</h1><p>Choose a time or join an open seat near you.</p></div>${banner()}${endedCard()}
  ${bar}<div class="layout${seats.length?' seats':''}">${left}${match}${tables}</div>${feedback()}`
 }
 // Quarter-hour choices in 24-hour local time; a value off the grid stays selectable.
@@ -701,6 +701,23 @@ function timestamp(d,t){
  if(clock(result)!==t || date(result)!==d)throw Error('Choose a valid time.')
  return result
 }
+// Quick times: one tap for the usual moments. Past ones move to tomorrow. "Soon" is half an hour from now.
+const presets=[['soon','Soon','in 30 min'],['lunch','Lunch','12:00','13:30'],['coffee','Coffee','15:00','16:00'],['dinner','Dinner','18:30','20:00']]
+function presetButtons(){
+ return `<div class="presets" role="group" aria-label="Quick times">${presets.map(([k,label,a,b])=>{
+  const on=b?clock(start)===a&&clock(end)===b:false
+  return `<button type="button" data-action="preset" data-p="${k}" aria-pressed="${on}"><b>${label}</b><small>${b?a:a}</small></button>`}).join('')}</div>`
+}
+function setPreset(k){
+ const p=presets.find(x=>x[0]===k)
+ if(!p)return
+ if(!p[3]){defaultWindow();return request()}
+ const today=date(Date.now()),next=date(Date.parse(today+'T12:00Z')+86400000)
+ let d=today,s=timestamp(d,p[2]),e=timestamp(d,p[3])
+ if(e-Date.now()<45*60000){d=next;s=timestamp(d,p[2]);e=timestamp(d,p[3])}
+ start=Math.max(s,Math.ceil((Date.now()+900000)/900000)*900000);end=e
+ request()
+}
 function setDay(d){
  start=timestamp(d,clock(start));end=timestamp(d,clock(end));request()
 }
@@ -733,10 +750,14 @@ function chooseFood(el){
  if(el===anything)for(const b of boxes)b.checked=b===anything
  else anything.checked=!boxes.some(b=>b.value && b.checked)
 }
-// Find company: "Food: Asian, Italian & pizza · 🌱 Vegetarian · Change".
+// The heading on Find a table asks the question of the hour.
+function greeting(h=new Date().getHours()+new Date().getMinutes()/60){
+ return h<10.5?'Up for coffee?':h<14.5?'Up for lunch?':h<17?'Coffee this afternoon?':h<21.5?'Up for dinner?':'Lunch tomorrow?'
+}
+// Find company: "Food: Asian, Italian & pizza · (leaf) Vegetarian · Change".
 function foodLine(){
  const diet=dietOf(state.me)
- return `<p class="food-line">Food: <b>${foodOf(state.me)||'anything'}</b>${diet?` · <b>🌱 ${diet}</b>`:''} · <button class="link" data-action="food-prefs">Change</button></p>`
+ return `<p class="food-line">Food: <b>${foodOf(state.me)||'anything'}</b>${diet?` · <b class="veg">${icon('leaf')}${diet}</b>`:''} · <button class="link" data-action="food-prefs">Change</button></p>`
 }
 function likes(p){
  const text=[foodOf(p)&&'Likes '+foodOf(p),dietOf(p)].filter(Boolean).join(' · ')
@@ -776,9 +797,9 @@ const vegNames={vegetarian:'Vegetarian options',vegan:'Vegan options'}
 function details(v){
  const walks=Object.hasOwn(guestWalks,v.guestWalk??'') ? 'You ~'+v.walk+' min · Guest: '+guestWalks[v.guestWalk] : '~'+v.walk+' min walk'
  const hours={open:'<b class="ok">Open then</b>',closed:'Closed then',unknown:'Check hours'}
- // OpenStreetMap's cuisine ("japanese") and 🌱 when it marks vegetarian or vegan food.
+ // OpenStreetMap's cuisine ("japanese") and a leaf when it marks vegetarian or vegan food.
  const cuisine=v.cuisine?escapeText(v.cuisine[0].toUpperCase()+v.cuisine.slice(1)):''
- const veg=Object.hasOwn(vegNames,v.veg??'')?'<span role="img" aria-label="'+vegNames[v.veg]+'" title="'+vegNames[v.veg]+'">🌱</span>':''
+ const veg=Object.hasOwn(vegNames,v.veg??'')?'<span class="veg" role="img" aria-label="'+vegNames[v.veg]+'" title="'+vegNames[v.veg]+'">'+icon('leaf')+'</span>':''
  // Separate chips: a line breaks only between them, never inside one.
  return [walks,hours[v.hours],cuisine,veg,located(v)?'<a href="'+mapLink(v)+'" target="_blank" rel="noreferrer">Map ↗</a>':''].filter(Boolean).map(t=>'<span class="chip">'+t+'</span>').join(' ')
 }
@@ -815,7 +836,7 @@ function progress(status){
 }
 // You, then the seat across: empty until someone joins, greyed out until they say yes.
 function seatPair(x){
- const guest=x.person?`<div class="avatar pending">${face(x.person.look)}</div>`:`<div class="avatar empty">${icon(x.status==='waiting'?'find':'plus')}</div>`
+ const guest=x.person?`<div class="avatar ${x.theyAccepted?'said-yes':'pending'}">${face(x.person.look)}</div>`:`<div class="avatar empty">${icon(x.status==='waiting'?'find':'plus')}</div>`
  return `<div class="pair" aria-hidden="true"><div class="avatar">${face(state.me.look)}</div><span class="dots"><i></i><i></i><i></i></span>${guest}</div>`
 }
 // Turn a search into an open seat at a café of your choice, same time.
@@ -856,13 +877,31 @@ async function share(text,url=appLink()){
   toast('Copied. Paste it in a chat.')
  }catch(e){if(e?.name!=='AbortError')prompt('Copy this and send it:',text+' '+url)}
 }
+// A calendar file for the table: the phone offers to add it, with the place and a reminder 15 minutes before.
+function calendarFile(x){
+ const stamp=t=>new Date(t).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')
+ const esc=t=>String(t).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n')
+ const tr=globalThis.tr||(t=>t)
+ const title=tr('Bissn with')+' '+x.person.name+' · '+x.place.name
+ return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Bissn//EN','BEGIN:VEVENT','UID:'+x.id+'@bissn','DTSTAMP:'+stamp(Date.now()),
+  'DTSTART:'+stamp(x.start),'DTEND:'+stamp(Math.min(x.end,x.start+5400000)),'SUMMARY:'+esc(title),'LOCATION:'+esc(x.place.addr?x.place.name+', '+x.place.addr:x.place.name),
+  'DESCRIPTION:'+esc(tr('Look for')+' '+x.person.name+'. '+appLink()),
+  'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:'+esc(title),'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n')
+}
+function addToCalendar(){
+ const x=state.plan
+ if(!x?.place||!x.person)return
+ const url=URL.createObjectURL(new Blob([calendarFile(x)],{type:'text/calendar'}))
+ const a=document.createElement('a');a.href=url;a.download='bissn.ics';document.body.append(a);a.click();a.remove()
+ setTimeout(()=>URL.revokeObjectURL(url),10000)
+}
 const shareButton=(x,label,cls='')=>`<button type="button" class="${cls}" data-action="share-plan" data-id="${x.id}">${icon('share')} ${label}</button>`
 function planView(x){
  const confirmed=x.status==='confirmed'
  let content=''
  if(x.status==='proposal'){
   const who=escapeText(x.person?.name||'They')
-  content=!x.options.length?'<p>No suitable place remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
+  content=!x.options.length?'<p>No suitable place remains. Tap “Not this time” to look for someone else.</p>':x.accepted?`<p>Waiting for ${who} to say yes.</p>`:`${x.theyAccepted?`<p class="notice yes-first">${icon('check')}<span>${who} already said yes. Your turn.</span></p>`:''}<button class="primary" data-action="yes" data-id="${x.id}">Yes, count me in</button>`
   content+=`<small>Reply by ${clock(x.start-900000)} your time.</small><button data-action="skip" data-id="${x.id}">Not this time</button>`
  }
  if(x.status==='open')content=(x.guestLeft?'<p class="notice">Your guest cancelled. Your seat is open again.</p>':'')+'<p>The first person nearby to join gets the seat.</p>'+shareButton(x,'Share this seat','primary')+'<small>Friends and colleagues nearby can join it. They see the place and time, nothing else.</small>'
@@ -879,10 +918,10 @@ function planView(x){
  const cafe=x.place?.name||'Table'
  main.innerHTML=`<div class="narrow stack">${banner()}<div class="ticket" id="ticket">
  <div class="ticket-head"><h2>Table set</h2><span>${when(x)}</span></div>
- <div class="board" role="img" aria-label="${escapeText(cafe)}">${tiles(cafe)}</div>
- <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">SET</div><div class="avatar">${face(x.person.look)}</div></div>
+ <div class="board" role="img" translate="no" aria-label="${escapeText(cafe)}">${tiles(cafe)}</div>
+ <div class="pair"><div class="avatar">${face(state.me.look)}</div><div class="stamp">${stamp('SET',clock(x.start))}</div><div class="avatar">${face(x.person.look)}</div></div>
  <p class="with">You and ${escapeText(x.person.name)}</p><div class="stub">${place(x)}</div></div>
- ${shareButton(x,'Share your table','secondary share-ticket')}
+ <div class="split ticket-actions">${shareButton(x,'Share','secondary')}<button type="button" class="secondary" data-action="calendar">${icon('time')} Add to calendar</button></div>
  <div class="panel stack"><h2>Find each other</h2>
  <div class="person">${face(x.person.look)}<div><h3>Look for ${escapeText(x.person.name)}</h3><p>${describe(x.person.look)}</p><small>${escapeText(x.person.job)} · ${escapeText(x.person.topics)}</small>${likes(x.person)}</div></div>
  <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button data-action="show-me">Show my avatar</button></div>
@@ -892,46 +931,78 @@ function planView(x){
  ${actions}</div>${historyPanel()}</div>`
  flapIn($('#ticket'),x.id)
 }
-// The café name on a split-flap board, like the old departure boards: one tile per letter, words kept whole.
-function tiles(text){
- return text.toUpperCase().split(/\s+/).filter(Boolean).map(w=>`<span class="word">${[...w].map(c=>`<span class="tile">${escapeText(c)}</span>`).join('')}</span>`).join('')
+// The café name on a split-flap board, like the old Solari departure boards: one module per letter, words kept whole.
+// Each module has a fixed top half (next letter), a fixed bottom half (current letter) and a flap that falls from the
+// hinge in the middle: its front carries the current top half, its back the next bottom half.
+const flapDrum=' ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789&.\'-'
+const glyph=c=>`<b>${escapeText(c===' '?'\u00a0':c)}</b>`
+const module_=c=>`<span class="tile" data-c="${escapeText(c)}"><span class="half top">${glyph(c)}</span><span class="half bottom">${glyph(c)}</span><span class="flap front" hidden>${glyph(c)}</span><span class="flap back" hidden>${glyph(c)}</span></span>`
+function tiles(text,from){
+ let k=0
+ return text.toUpperCase().split(/\s+/).filter(Boolean).map(w=>`<span class="word">${[...w].map(c=>module_(from?from[k++]??' ':c)).join('')}</span>`).join('')
 }
-// Signature moment, once per meal: the letters flap into place, then the SET stamp lands.
+// The letters a module passes on its way to the target, in drum order, at most `max` of them (real boards turn the
+// whole drum; a short run keeps the moment under a second).
+function drumRun(from,to,max){
+ const d=[...flapDrum],a=Math.max(0,d.indexOf(from)),b=d.indexOf(to)
+ if(b<0)return [to]
+ const run=[];for(let i=a;i!==b;i=(i+1)%d.length)run.push(d[(i+1)%d.length])
+ return run.slice(-max)
+}
+// One flip of one module. Resolves when the flap has landed. Uses the Web Animations API, so DevTools can slow it.
+function flip(t,next,last){
+ const cur=t.dataset.c,[top,bottom,front,back]=t.children
+ top.innerHTML=glyph(next);front.innerHTML=glyph(cur);back.innerHTML=glyph(next)
+ front.hidden=back.hidden=false
+ const fall=last?150:62
+ const a=front.animate([{transform:'rotateX(0deg)',filter:'brightness(1)'},{transform:'rotateX(-90deg)',filter:'brightness(.6)'}],{duration:fall*.5,easing:'cubic-bezier(.55,0,1,.45)',fill:'both'})
+ return a.finished.then(()=>{
+  front.hidden=true
+  const land=last?[{transform:'rotateX(90deg)',filter:'brightness(1.35)'},{transform:'rotateX(-14deg)',filter:'brightness(.97)',offset:.62},{transform:'rotateX(5deg)',filter:'brightness(1.02)',offset:.84},{transform:'rotateX(0deg)',filter:'brightness(1)'}]
+   :[{transform:'rotateX(90deg)',filter:'brightness(1.35)'},{transform:'rotateX(0deg)',filter:'brightness(1)'}]
+  const b=back.animate(land,{duration:last?fall*1.3:fall*.5,easing:last?'cubic-bezier(.2,.7,.3,1)':'cubic-bezier(0,.55,.45,1)',fill:'both'})
+  return b.finished.then(()=>{bottom.innerHTML=glyph(next);back.hidden=true;a.cancel();b.cancel();t.dataset.c=next})
+ })
+  .catch(()=>{})
+}
+// Turn every module of a board to its target letter. delay(i) staggers left to right, like a board being driven.
+function driveBoard(board,targets,{max=7,delay=i=>i*28}={}){
+ const mods=[...board.querySelectorAll('.tile')]
+ const canAnimate=typeof mods[0]?.animate==='function'
+ return Promise.all(mods.map((t,i)=>{
+  const to=targets[i]??' '
+  if(!canAnimate){t.dataset.c=to;t.querySelectorAll('b').forEach(b=>b.textContent=to);return}
+  const run=drumRun(t.dataset.c||' ',to,max)
+  return new Promise(r=>setTimeout(r,delay(i))).then(()=>run.reduce((p,c,k)=>p.then(()=>t.isConnected&&flip(t,c,k===run.length-1)),Promise.resolve()))
+ }))
+}
+const letters=text=>text.toUpperCase().split(/\s+/).filter(Boolean).join('').split('')
 // The landing ticket shows every kind of place: it flaps to the next one every few seconds.
 const demoPlaces=['Kebab Haus','Trattoria','Pho 88','Kaffeehaus','Burger Bar','Taco Loco']
 function rotateBoard(board,i=0){
  if(!board?.isConnected || typeof setTimeout!=='function' || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
  setTimeout(()=>{
   if(!board.isConnected || document.hidden)return rotateBoard(board,i)
-  const next=(i+1)%demoPlaces.length
-  board.innerHTML=tiles(demoPlaces[next])
-  board.querySelectorAll('.tile').forEach((t,k)=>{t.style.animationDelay=k*35+'ms';t.classList.add('turn')})
-  rotateBoard(board,next)
- },3800)
+  const next=(i+1)%demoPlaces.length,was=letters(demoPlaces[i])
+  board.innerHTML=tiles(demoPlaces[next],was)
+  driveBoard(board,letters(demoPlaces[next]),{max:5,delay:k=>k*40}).then(()=>rotateBoard(board,next))
+ },3400)
 }
-const flapDrum='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&'
+// Signature moment, once per meal: the board turns from blank to the café's name, the two of you slide together,
+// then the stamp lands.
 function flapIn(ticket,id){
  if(typeof ticket?.querySelectorAll!=='function' || !ticket.classList)return
  const key='flap-'+id
  if(store.getItem(key) || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return ticket.classList.add('sealed')
  store.setItem(key,'1')
  globalThis.scrollTo?.({top:0,behavior:'smooth'})
- const all=[...ticket.querySelectorAll('.tile')]
+ const board=ticket.querySelector('.board'),target=letters(board.getAttribute('aria-label')||'')
+ board.innerHTML=tiles(board.getAttribute('aria-label')||'',target.map(()=>' '))
  ticket.classList.add('flapping')
- all.forEach((t,i)=>{
-  const final=t.textContent
-  let left=2+(i*7)%4
-  t.textContent=''
-  const step=()=>{
-   if(!ticket.isConnected)return
-   t.classList.remove('flip');void t.offsetWidth
-   t.textContent=left--?flapDrum[Math.floor(Math.random()*flapDrum.length)]:final
-   t.classList.add('flip')
-   if(left>=0)setTimeout(step,62)
-  }
-  setTimeout(step,140+i*30)
- })
- setTimeout(()=>{if(!ticket.isConnected)return;ticket.classList.add('sealed');navigator.vibrate?.([12,50,18])},140+all.length*30+6*62+60)
+ setTimeout(()=>driveBoard(board,target,{max:5,delay:i=>90+i*22}).then(()=>{
+  if(!ticket.isConnected)return
+  ticket.classList.add('sealed');navigator.vibrate?.([10,40,22])
+ }),0)
 }
 function showMe(){
  modal('Hold up your phone',`<div class="sign"><div class="spot">${face(state.me.look)}</div><b>${escapeText(state.me.name)}</b><p>Bissn · ${escapeText(state.plan.place.name)}</p></div>`)
@@ -952,6 +1023,7 @@ function feedback(){
 const clicks={
  close:()=>dlg.close(),
  logo:(el,e)=>{e.preventDefault();goHome()},
+ calendar:()=>addToCalendar(),
  'share-plan':()=>state.plan&&share(shareText(state.plan)),
  lang:el=>globalThis.setLang?.(el.dataset.lang),
  'share-app':()=>share('Lunch with someone new nearby, no dating, free. Try Bissn:',appLink()+'?ref=friend'),
@@ -966,7 +1038,7 @@ const clicks={
  'join-method':el=>{joinMethod=el.dataset.method;render()},'switch-form':()=>{joining=!joining;render()},
  forgot:()=>forgotPassword(),'passkey-sign-in':el=>signInPasskey(el),
  'sign-out':()=>{if(confirm('Sign out of Bissn on this device?'))request('logout')},
- day:el=>setDay(el.dataset.day),locate:()=>locate(),
+ day:el=>setDay(el.dataset.day),preset:el=>setPreset(el.dataset.p),locate:()=>locate(),
  'open-seat':el=>openSeat(el.dataset.venue===undefined?undefined:Number(el.dataset.venue)),
  'find-someone':()=>post(null,false),'edit-gender':()=>showGender(),
  'hide-banner':el=>{store.setItem('hide-'+el.dataset.key,'1');render()},
