@@ -292,3 +292,16 @@ test('A suggestion tells each person whether the other already said yes',()=>{
   assert.equal(a.accepted,false)
   assert.equal(run('B').plan.theyAccepted,false)
 })
+
+test('Reporting keeps a reason for the team and blocks like Block; the other person sees nothing',()=>{
+  const {s,run}=setup()
+  run('A',post)
+  const {id}=run('B',post).plan
+  assert.throws(()=>run('B',{action:'report',id,code:0}))
+  run('B',{action:'report',id,code:3,note:'odd'})
+  assert.deepEqual(s.feedback.map(f=>[f.by,f.about,f.code,f.note]),[['B','A',3,'odd']])
+  assert.equal(s.blocks.length,1)
+  assert.equal(run('A').plan?.status==='proposal',false)
+  assert.throws(()=>run('B',{action:'report',id,code:4}))
+  assert.equal(s.feedback.length,1)
+})

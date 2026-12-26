@@ -216,7 +216,7 @@ async function apply(st,change,changed) {
 }
 
 // Operator review (R29): people with reports or hidden points, newest first.
-const codes=['All good','Did not show up','Unwanted flirting','Something felt off']
+const codes=['All good','Did not show up','Unwanted flirting','Something felt off','Rude or offensive']
 export function reviewList(s,now=Date.now()) {
   const month=now-30*day
   return Object.entries(s.users).map(([id,u])=>({id,name:u.name,job:u.job,closed:u.closed||null,

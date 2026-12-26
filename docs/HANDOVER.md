@@ -171,9 +171,14 @@ assistant) continuing the work. Update it at the end of each session.
     ticket stub without a second date; safety hint "Trefft euch im Lokal, nicht vorher"; no "Live" badge on the
     live site; language choice as a segmented control; lighter placeholders; same tab colour for Profil.
   - Live since commit e8150f2 (2026-12-26), cache `bissn-v20`. Screens checked in DE and EN at 390 px and 1280 px.
-  - Still open from the critique (not done): report button next to Blockieren, seed/test data in English, one
-    cancel instead of message "Muss leider absagen" plus "Absagen", ICS on iPhone not tested.
-  - Tests: 122 pass, including a new one for `theyAccepted`.
+  - Third pass (same day, David: "fix alles, das nicht geil ist"): "Melden oder blockieren" sheet with three
+    reasons and an optional note (model action `report`: a feedback row with code 2-4 for the team, then the same as
+    block; review list knows code 4 "Rude or offensive"); quick message "Muss leider absagen" removed (Absagen already
+    tells the other person); feedback buttons after a meal now in German; landing hero has "Los geht's" that scrolls
+    to sign-up; no "Live" flash in the header while loading; an odd last button in a two-column row spans the row.
+  - Not fixable here: ICS on iPhone, haptics, push and the look on real screens need real phones. The English
+    profiles seen in screenshots are my test users, not product data.
+  - Tests: 123 pass, including new ones for `theyAccepted` and `report`.
 
 ## Next concrete action
 

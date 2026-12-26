@@ -400,8 +400,15 @@ export function update(s,id,q,now=Date.now(),venues=localPlaces(s)) {
         release(m)
         m.status='cancelled'
         break
+      // Report: a reason for the team, then the same as block.
+      case 'report':
       case 'block': {
         check(m && (visible(m) || mine && users[other(m,id)] && ['proposal','confirmed','done'].includes(m.status)))
+        if(q.action==='report') {
+          check([2,3,4].includes(q.code))
+          if(!s.feedback.some(f=>f.by===id && f.id===m.id && f.code>1))
+            s.feedback.push({by:id,about:other(m,id),id:m.id,code:q.code,note:String(q.note||'').slice(0,400),at:now,report:true})
+        }
         const p=pair(id,other(m,id))
         if(!s.blocks.includes(p)) s.blocks.push(p)
         if(mine && active(m)) {

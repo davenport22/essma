@@ -220,7 +220,7 @@ function toast(text){
 function confirmation(action,x){
  const p=x.plan
  if(action==='post')return ''
- return {yes:'You said yes',cancel:'Plan cancelled',remove:'Guest removed',profile:'Profile saved',message:'Message sent',feedback:'Thanks. Only our team sees this.',block:'Blocked',
+ return {yes:'You said yes',cancel:'Plan cancelled',remove:'Guest removed',profile:'Profile saved',message:'Message sent',feedback:'Thanks. Only our team sees this.',block:'Blocked',report:'Reported and blocked. Thanks for telling us.',
   'passkey-create':'Passkey saved','passkey-remove':'Passkey removed','passkey-login':'Signed in',login:'Signed in',register:'Account created','email-verify':'Email confirmed','set-password':'Password saved',
   'delete-account':'Your account was deleted.'}[action]||''
 }
@@ -469,6 +469,7 @@ function signIn(){
  <h1>One meal,<br><em>two seats.</em></h1>
  <p>Pick a time. We find one person nearby and a place to eat you can both walk to.</p>
  <p class="stickers" aria-label="Bissn in short"><span>1 : 1</span><span>Not a dating app</span><span>Free</span></p>
+ <p><button type="button" class="cta" data-action="to-join">Get started →</button></p>
  </div>
  <div class="ticket preview sealed" aria-hidden="true">
  <div class="ticket-head"><b>Table set</b><span>Today · 12:30</span></div>
@@ -854,7 +855,14 @@ async function switchToSeat(id,from,to){
 function post(place,pick,late=false){if(locating)return alert("Wait for GPS to finish.");request('post',{start,end,place,pick,late,same})}
 function act(action,id,extra={}){return request(action,{id,...extra})}
 function block(x){
- return `<button class="link" data-action="block" data-id="${x.id}">Block</button>`
+ return `<button class="link" data-action="report-sheet" data-id="${x.id}">Report or block</button>`
+}
+// Report with a reason (our team sees it, the other person never does) or only block. Both hide you from each other.
+function reportSheet(id){
+ modal('Report or block',`<p>You will not see each other again and any shared plan ends. A report also goes to our team, never to the other person.</p>
+ <input id="note" maxlength="400" placeholder="What happened? (optional)">
+ <div class="stack">${['Unwanted flirting','Something felt off','Rude or offensive'].map((t,i)=>`<button data-action="report" data-id="${id}" data-code="${i+2}">${t}</button>`).join('')}</div>
+ <button class="link" data-action="block" data-id="${id}">Only block, no report</button>`)
 }
 // While searching: open tables nearby that share at least 30 minutes with the search. Joining ends the search.
 function openTables(x){
@@ -929,7 +937,7 @@ function planView(x){
  <div class="split"><a class="button" target="_blank" rel="noreferrer" href="${map}">${icon('pin')} Directions</a><button data-action="show-me">Show my avatar</button></div>
  <small>Meet inside the place, not before. Tell a friend where you are. Opens Google Maps. <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/${x.place.osm}">Also on OpenStreetMap</a>.</small>
  <h3>Quick messages</h3>${x.messages.map(t=>`<p><b>${t.mine?'You':escapeText(x.person.name)}</b> · ${messages[t.code]}${t.at?` <small>${clock(t.at)}</small>`:''}</p>`).join('')||'<small>No messages yet. Tap one when you arrive.</small>'}
- <div class="split">${messages.map((t,i)=>`<button data-action="message" data-id="${x.id}" data-code="${i}">${t}</button>`).join('')}</div>
+ <div class="split">${messages.map((t,i)=>i===5?'':`<button data-action="message" data-id="${x.id}" data-code="${i}">${t}</button>`).join('')}</div>
  ${actions}</div>${historyPanel()}</div>`
  flapIn($('#ticket'),x.id)
 }
@@ -1048,7 +1056,10 @@ const clicks={
  'pick-now':el=>pickNow(el.dataset.id,Number(el.dataset.from),Number(el.dataset.to)),
  switch:el=>switchToSeat(el.dataset.id,Number(el.dataset.from),Number(el.dataset.to)),
  join:el=>act('join',el.dataset.id,{same}),
- block:el=>{if(confirm('Hide each other and cancel any shared plan?'))act('block',el.dataset.id)},
+ block:el=>act('block',el.dataset.id),
+ 'report-sheet':el=>reportSheet(el.dataset.id),
+ 'to-join':()=>{const box=$('.account-access');box.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});setTimeout(()=>box.querySelector('input')?.focus({preventScroll:true}),450)},
+ report:el=>act('report',el.dataset.id,{code:Number(el.dataset.code),note:$('#note')?.value||''}),
  yes:el=>act('yes',el.dataset.id,{place:venue()}),skip:el=>act('skip',el.dataset.id),
  cancel:el=>{if(confirm('Cancel this plan?'))act('cancel',el.dataset.id)},
  remove:el=>{if(confirm('Remove your guest? The seat opens again.'))act('remove',el.dataset.id)},
