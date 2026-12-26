@@ -165,6 +165,14 @@ assistant) continuing the work. Update it at the end of each session.
     nearby, leaf icon instead of the emoji, in-app footer reduced to one line.
   - Set table: "Teilen" and "In den Kalender" (an .ics file with a reminder 15 minutes before).
   - Suggestion: shows when the other person already said yes (`theyAccepted` in the model, green ring and hint).
+  - Second pass after a fresh expert critique: place list in the sheet no longer squashes rows
+    (`grid-auto-rows:max-content`), sorted open first then by walk; steps say done / now / next (dark check,
+    tomato, outline) without repeating themselves; toasts only where the screen does not already say it (2.8 s);
+    ticket stub without a second date; safety hint "Trefft euch im Lokal, nicht vorher"; no "Live" badge on the
+    live site; language choice as a segmented control; lighter placeholders; same tab colour for Profil.
+  - Live since commit e8150f2 (2026-12-26), cache `bissn-v20`. Screens checked in DE and EN at 390 px and 1280 px.
+  - Still open from the critique (not done): report button next to Blockieren, seed/test data in English, one
+    cancel instead of message "Muss leider absagen" plus "Absagen", ICS on iPhone not tested.
   - Tests: 122 pass, including a new one for `theyAccepted`.
 
 ## Next concrete action
